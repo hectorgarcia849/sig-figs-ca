@@ -8,6 +8,8 @@ module puts a folder path together itself. The layout is the same locally
     data/
     ├── raw/source=statcan/table=10100005/release=2025-11-27/
     │       files exactly as downloaded, plus _manifest.json
+    ├── raw/source=canada_news/table=news/batch=20261130-150012-001/
+    │       news arrives in batches of pages rather than releases
     ├── staged/dataset=cofog_consolidated/release=2025-11-27/data.parquet
     │       one cleaned dataset per source table release
     ├── model/dataset=spending/build=20261114-153000/data.parquet
@@ -15,8 +17,11 @@ module puts a folder path together itself. The layout is the same locally
     ├── serving/
     │   ├── build=20261114-153000/fiscal.duckdb + build_manifest.json
     │   └── current.json      record of the approved build
-    └── logs/20261114-153000-build.log
-            one log file per run of a pipeline command
+    ├── logs/20261114-153000-build.log
+    │       one log file per run of a pipeline command
+    └── library/library.duckdb
+            the private news library: article text, searchable. Made on the
+            owner's laptop by "pst library", never synced to the bucket
 
 Folders below the top level are named "label=value". DuckDB and other tools
 read that pattern as a column, so a release date or build ID can be read
@@ -39,6 +44,10 @@ SERVING = "serving"  # the database file the API serves
 
 # Not a stage: one log file per run of a pipeline command.
 LOGS = "logs"
+
+# Not a stage: the private news library (see library.py). Never synced.
+LIBRARY = "library"
+LIBRARY_FILE_NAME = "library.duckdb"
 
 # While a build runs, its staged files are written to a temporary work folder
 # with this name start, and moved into place only if the whole build passes.
@@ -63,6 +72,7 @@ CURRENT_BUILD_FILE_NAME = "current.json"
 # Labels in "label=value" folder names.
 RELEASE_LABEL = "release"
 BUILD_LABEL = "build"
+BATCH_LABEL = "batch"
 
 # Build IDs are the UTC date and time a build started, e.g. "20261114-153000".
 # No colons (they cause trouble in file and cloud paths), and IDs sort in time order.
@@ -106,6 +116,30 @@ def complete_releases(table_folder: Path) -> list[date]:
         if folder.name.startswith(prefix) and (folder / MANIFEST_FILE_NAME).is_file()
     ]
     return sorted(releases)
+
+
+def raw_batch_folder(source: str, table: str, batch_id: str, data_root: Path = DATA_ROOT) -> Path:
+    """The folder holding one batch of a news source's downloads.
+
+    News has no releases: each run downloads new articles, in batches. For example:
+    data/raw/source=canada_news/table=news/batch=20261130-150012-001
+    """
+    return raw_table_folder(source, table, data_root) / _labelled(BATCH_LABEL, batch_id)
+
+
+def complete_batches(table_folder: Path) -> list[str]:
+    """The IDs of the batches fully downloaded into a table folder, oldest first.
+
+    Like complete_releases: a batch counts only once its manifest has been written.
+    """
+    if not table_folder.is_dir():
+        return []
+    prefix = f"{BATCH_LABEL}="
+    return sorted(
+        folder.name.removeprefix(prefix)
+        for folder in table_folder.iterdir()
+        if folder.name.startswith(prefix) and (folder / MANIFEST_FILE_NAME).is_file()
+    )
 
 
 # --- Staged and model: Parquet datasets -------------------------------------
@@ -164,6 +198,11 @@ def new_build_id(now: datetime | None = None) -> str:
     Pass `now` to get the ID for a particular moment (used by tests).
     """
     return (now or datetime.now(UTC)).strftime(BUILD_ID_FORMAT)
+
+
+def library_file(data_root: Path = DATA_ROOT) -> Path:
+    """The private news library: data/library/library.duckdb"""
+    return data_root / LIBRARY / LIBRARY_FILE_NAME
 
 
 def _labelled(label: str, value: str) -> str:

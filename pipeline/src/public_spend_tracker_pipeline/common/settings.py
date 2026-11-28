@@ -1,9 +1,9 @@
 """Fixed settings for the pipeline.
 
 One place for every value the pipeline depends on: which Statistics Canada
-tables and other published files (Elections Canada, Natural Resources Canada)
-we use and why, where data files are stored, and how we talk to their
-servers. No other module should contain a bare web address, table number or
+tables, other published files (Elections Canada, Natural Resources Canada) and
+news sources we use and why, where data files are stored, and how we talk to
+their servers. No other module should contain a bare web address, table number or
 time limit.
 """
 
@@ -330,6 +330,144 @@ LAND_OUTLINE_FILE = PublishedFile(
 
 # Every published file we download.
 PUBLISHED_FILES: tuple[PublishedFile, ...] = (*ELECTIONS_FILES, LAND_OUTLINE_FILE)
+
+
+# --- News sources ------------------------------------------------------------
+#
+# News is used as citations and as private research material, never reproduced:
+# the site shows only what a citation needs (title, date, publisher, type,
+# link), and the full pages stay in the private bucket (see docs/PLAN.md, "News
+# and citations"). extract/news.py downloads them.
+
+# How a source's articles may be used. CITE_ONLY: title, date, publisher, type
+# and link may be shown; excerpts and text may not.
+CITE_ONLY = "cite_only"
+
+# How a source's list of articles is read. One reader per access method, in
+# extract/news.py.
+CANADA_NEWS_API_READER = "canada_news_api"
+
+# Canada.ca's terms, which cover its news (checked November 2026). They are not
+# the Open Government Licence.
+CANADA_CA_TERMS = (
+    "Canada.ca terms and conditions: non-commercial reproduction allowed with credit; "
+    "commercial redistribution needs written permission"
+)
+CANADA_CA_TERMS_URL = "https://www.canada.ca/en/transparency/terms.html"
+
+# Canada.ca's news API: the list behind the news pages of every department.
+# Free, no key needed. One call returns a type's whole history (27,919 English
+# news releases back to 21 November 2016, in November 2026).
+CANADA_NEWS_API_URL = "https://api.io.canada.ca/io-server/gc/news"
+
+# The kinds of Canada.ca news we keep, as the news API names them. (It also has
+# statements, media advisories and speeches, which we leave out.)
+NEWS_RELEASES = "newsreleases"
+BACKGROUNDERS = "backgrounders"
+
+# The most articles one listing call may return. Far more than a type's whole
+# history, so a full listing is never cut short; the extractor stops with an
+# error if a listing ever reaches it.
+NEWS_LISTING_LIMIT = 100_000
+
+# How many days before the newest article we hold a weekly listing starts, so
+# an article published late on that day is not missed. Duplicates are dropped.
+NEWS_LISTING_OVERLAP_DAYS = 1
+
+# Pause between downloading two pages, to keep our load on the publisher's site
+# light. Our own choice: Canada.ca sets no crawl delay (robots.txt, November 2026),
+# but with half a second it stopped answering for a while after about 600 pages.
+NEWS_PAGE_WAIT_SECONDS = 1
+
+# How many pages go into one stored batch. A batch is saved only once all its
+# pages are in, so an interrupted download loses at most this many pages
+# (at 1 second a page, a couple of minutes' work).
+NEWS_PAGES_PER_BATCH = 100
+
+# The most pages "pst extract --news" downloads in one run, so a scheduled run
+# never takes hours. "pst backfill-news" has no limit.
+NEWS_PAGES_PER_RUN = 2_000
+
+# How many times a page that could not be saved (gone, refused or not an
+# article) is tried, in separate runs, before we stop asking for it.
+NEWS_PAGE_ATTEMPTS = 3
+
+# When a page gets no answer (or a server error) even after the usual retries,
+# the site may have stopped answering us for a while. The run pauses this long,
+# then asks for the same page again; after this many pauses in a row without an
+# answer, it saves what it has and stops.
+NEWS_COOL_DOWN_SECONDS = 20 * 60
+NEWS_COOL_DOWNS = 5
+
+# After this many pages in a row arrive as something other than an article
+# (for example a maintenance page), the site is taken to be down: the run saves
+# what it has and stops.
+NEWS_NOT_ARTICLES_IN_A_ROW = 5
+
+
+@dataclass(frozen=True)
+class NewsSource:
+    """One source of news articles, and the rules for using them.
+
+    name         Our short name, used in folder names, logs and as its source ID.
+    publisher    The publisher's name, as its site shows it.
+    purpose      Plain-English reason we use it.
+    title_en     What it is called, in English and French, as our list of
+    title_fr     sources shows it.
+    home_url     Its news page for readers, in English and French.
+    home_url_fr
+    reader       How its list of articles is read, e.g. CANADA_NEWS_API_READER.
+    listing_url  Where that list comes from.
+    page_host    The only web host its article pages may come from.
+    types        The kinds of articles we keep, in the reader's own words.
+    languages    The languages we download. Add FRENCH to also download the
+                 French list and pages (the French site then has French titles).
+    licence      The terms it is published under.
+    licence_url  Where those terms are written down.
+    reuse        How its articles may be used: CITE_ONLY.
+    history_starts  No article is older than this: the build stops if one
+                 seems to be (a sign of a misread date).
+    """
+
+    name: str
+    publisher: str
+    purpose: str
+    title_en: str
+    title_fr: str
+    home_url: str
+    home_url_fr: str
+    reader: str
+    listing_url: str
+    page_host: str
+    types: tuple[str, ...]
+    languages: tuple[str, ...]
+    licence: str
+    licence_url: str
+    reuse: str
+    history_starts: date
+
+
+CANADA_NEWS = NewsSource(
+    name="canada_news",
+    publisher="Government of Canada",
+    purpose="Federal announcements, cited by title and link, and kept privately for research",
+    title_en="Government of Canada news releases and backgrounders",
+    title_fr="Communiqués et documents d'information du gouvernement du Canada",
+    home_url="https://www.canada.ca/en/news.html",
+    home_url_fr="https://www.canada.ca/fr/nouvelles.html",
+    reader=CANADA_NEWS_API_READER,
+    listing_url=CANADA_NEWS_API_URL,
+    page_host="www.canada.ca",
+    types=(NEWS_RELEASES, BACKGROUNDERS),
+    languages=(ENGLISH,),  # English only for now; add FRENCH for French too
+    licence=CANADA_CA_TERMS,
+    licence_url=CANADA_CA_TERMS_URL,
+    reuse=CITE_ONLY,
+    history_starts=date(2016, 1, 1),  # the news API begins on 21 November 2016
+)
+
+# Every news source we download.
+NEWS_SOURCES: tuple[NewsSource, ...] = (CANADA_NEWS,)
 
 
 # Name of the staged dataset holding the riding boundaries' names and numbers.

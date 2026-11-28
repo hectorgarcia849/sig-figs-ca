@@ -159,6 +159,7 @@ def test_every_dataset_is_compared_by_its_layout(data_root):
         "parties": (0, 0, 0, 0),
         "election_districts": (0, 0, 0, 0),
         "election_candidates": (0, 0, 0, 0),
+        "news_items": (0, 0, 0, 0),
     }
     assert (comparison.old_checks, comparison.new_checks) == (4, 5)
 

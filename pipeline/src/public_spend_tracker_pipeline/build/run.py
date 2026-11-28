@@ -8,7 +8,7 @@ One build:
 
     1. Starts a log and takes an ID from the current time, e.g. 20261115-153000.
     2. Finds every complete download of every Statistics Canada table and
-       other published file.
+       other published file, and every complete batch of every news source.
     3. Staged step: turns every downloaded release into a staged dataset and
        checks it. Results go to a temporary work folder for now.
     4. Model step: runs the model transformers in the order their inputs need.
@@ -64,9 +64,11 @@ from public_spend_tracker_pipeline.common.paths import (
     DATABASE_FILE_NAME,
     MANIFEST_FILE_NAME,
     build_work_folder,
+    complete_batches,
     complete_releases,
     model_file,
     new_build_id,
+    raw_batch_folder,
     raw_release_folder,
     raw_table_folder,
     serving_build_folder,
@@ -75,13 +77,16 @@ from public_spend_tracker_pipeline.common.paths import (
 from public_spend_tracker_pipeline.common.settings import (
     DATA_ROOT,
     ELECTIONS_FILES,
+    NEWS_SOURCES,
     PUBLISHED_FILES,
     REPOSITORY_ROOT,
     STATCAN_TABLES,
+    NewsSource,
     PublishedFile,
     StatCanTable,
 )
 from public_spend_tracker_pipeline.extract import statcan
+from public_spend_tracker_pipeline.extract.news import NEWS_TABLE
 from public_spend_tracker_pipeline.transform.base import (
     CheckResult,
     Transformer,
@@ -96,6 +101,7 @@ from public_spend_tracker_pipeline.transform.model_elections import (
     Parties,
     Ridings,
 )
+from public_spend_tracker_pipeline.transform.model_news import NewsItems
 from public_spend_tracker_pipeline.transform.model_reference import Functions, Jurisdictions
 from public_spend_tracker_pipeline.transform.model_sources import Sources
 from public_spend_tracker_pipeline.transform.model_spending import MunicipalTransfers, Spending
@@ -123,6 +129,10 @@ IN_MEMORY_DATABASE = "memory"
 # Each source table or file, and the folders of its downloaded releases, oldest first.
 StatCanReleases = dict[StatCanTable, list[Path]]
 PublishedReleases = dict[PublishedFile, list[Path]]
+# Each news source, and the folders of its download batches, oldest first.
+NewsBatches = dict[NewsSource, list[Path]]
+# A source and the folder of the release or batch a build used.
+UsedSource = tuple[StatCanTable | PublishedFile | NewsSource, Path]
 
 
 class BuildError(Exception):
@@ -191,6 +201,23 @@ def find_published_releases(data_root: Path = DATA_ROOT) -> PublishedReleases:
     }
 
 
+def find_news_batches(data_root: Path = DATA_ROOT) -> NewsBatches:
+    """Every complete batch of every news source. Stops if a source has none."""
+    batches = {}
+    for source in NEWS_SOURCES:
+        table_folder = raw_table_folder(source.name, NEWS_TABLE, data_root)
+        batch_ids = complete_batches(table_folder)
+        if not batch_ids:
+            raise BuildError(
+                f"No complete download of {source.name} news in {table_folder}. "
+                'Run "pst extract --news" first.'
+            )
+        batches[source] = [
+            raw_batch_folder(source.name, NEWS_TABLE, batch_id, data_root) for batch_id in batch_ids
+        ]
+    return batches
+
+
 def _release_folders(source: str, table: str, name: str, data_root: Path) -> list[Path]:
     """The folders of a table's complete downloads, oldest first. Stops if there are none."""
     table_folder = raw_table_folder(source, table, data_root)
@@ -232,7 +259,9 @@ def staged_transformers(
 
 
 def model_transformers(
-    releases: StatCanReleases, published_releases: PublishedReleases | None = None
+    releases: StatCanReleases,
+    published_releases: PublishedReleases | None = None,
+    news_batches: NewsBatches | None = None,
 ) -> list[Transformer]:
     """The model transformers. The runner works out the order they run in."""
     return [
@@ -246,7 +275,12 @@ def model_transformers(
         Parties(),
         ElectionDistricts(),
         ElectionCandidates(),
-        Sources(latest_releases(releases), latest_releases(published_releases or {})),
+        NewsItems(list((news_batches or {}).items())),
+        Sources(
+            latest_releases(releases),
+            latest_releases(published_releases or {}),
+            latest_releases(news_batches or {}),
+        ),
     ]
 
 
@@ -256,7 +290,7 @@ def model_transformers(
 def run_build(
     staged: Sequence[Transformer],
     model: Sequence[Transformer],
-    sources: Sequence[tuple[StatCanTable | PublishedFile, Path]] = (),
+    sources: Sequence[UsedSource] = (),
     build_id: str | None = None,
     data_root: Path = DATA_ROOT,
     serving: Serving | None = None,
@@ -500,7 +534,7 @@ def file_sha256(path: Path) -> str:
 
 def _write_build_manifest(
     build: Build,
-    sources: Sequence[tuple[StatCanTable | PublishedFile, Path]],
+    sources: Sequence[UsedSource],
     database: Path,
     serving: Serving | None,
 ) -> None:
@@ -542,9 +576,28 @@ def _serving_entry(build: Build, serving: Serving | None) -> dict | None:
     }
 
 
-def _source_entry(table: StatCanTable | PublishedFile, release_folder: Path) -> dict:
-    """One source table or file in the build manifest, from its download manifest."""
-    download = json.loads((release_folder / MANIFEST_FILE_NAME).read_text(encoding="utf-8"))
+def _source_entry(table: StatCanTable | PublishedFile | NewsSource, release_folder: Path) -> dict:
+    """One source table, file or news source in the build manifest, from its download manifest.
+
+    For a news source, the release is its newest batch, and the file listed is
+    that batch's manifest (which lists every page's fingerprint).
+    """
+    manifest_file = release_folder / MANIFEST_FILE_NAME
+    download = json.loads(manifest_file.read_text(encoding="utf-8"))
+    if isinstance(table, NewsSource):
+        return {
+            "source_id": table.name,
+            "table_name": table.name,
+            "release": download["batch"],
+            "fetched_at": download["fetched_at"],
+            "files": [
+                {
+                    "name": MANIFEST_FILE_NAME,
+                    "language": ",".join(table.languages),
+                    "sha256": file_sha256(manifest_file),
+                }
+            ],
+        }
     if isinstance(table, PublishedFile):
         identifier, release = table.source_id, download["release"]
     else:
@@ -619,10 +672,15 @@ def build_everything(data_root: Path = DATA_ROOT) -> int:
     try:
         releases = find_releases(data_root)
         published_releases = find_published_releases(data_root)
+        news_batches = find_news_batches(data_root)
         run_build(
             staged_transformers(releases, published_releases),
-            model_transformers(releases, published_releases),
-            [*latest_releases(releases), *latest_releases(published_releases)],
+            model_transformers(releases, published_releases, news_batches),
+            [
+                *latest_releases(releases),
+                *latest_releases(published_releases),
+                *latest_releases(news_batches),
+            ],
             build_id,
             data_root=data_root,
             serving=Serving(),

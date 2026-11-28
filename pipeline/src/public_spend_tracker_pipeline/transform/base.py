@@ -240,10 +240,17 @@ def has_rows(db: duckdb.DuckDBPyConnection, dataset: str) -> CheckResult:
     return CheckResult(name, passed=True, detail=_count(row_count, "row"))
 
 
-def sql_value(value: str | int | float | date | None) -> str:
-    """A Python value written as SQL: 'text', 42, 1.5, DATE '2025-11-27' or NULL."""
+def sql_value(value: str | int | float | bool | date | tuple[str, ...] | None) -> str:
+    """A Python value written as SQL: 'text', 42, 1.5, TRUE, DATE '2025-11-27' or NULL.
+
+    A tuple of text becomes a list of text: ('a', 'b') -> CAST(['a', 'b'] AS VARCHAR[]).
+    """
     if value is None:
         return "NULL"
+    if isinstance(value, bool):
+        return "TRUE" if value else "FALSE"
+    if isinstance(value, tuple):
+        return f"CAST([{', '.join(sql_text(item) for item in value)}] AS VARCHAR[])"
     if isinstance(value, str):
         return sql_text(value)
     if isinstance(value, date):

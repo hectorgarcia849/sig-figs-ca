@@ -29,22 +29,32 @@ APPROVAL = "serving/current.json"
 LOG = "logs/20261116-164845-build.log"
 WORK_FILE = ".building-20261116-170000/staged/data.parquet"
 APPROVAL_BEING_WRITTEN = "serving/.current.json.writing"
+NEWS_PAGES = "raw/source=canada_news/table=news/batch=20261130-150000-001/pages.zip"
+NEWS_MANIFEST = "raw/source=canada_news/table=news/batch=20261130-150000-001/_manifest.json"
+LIBRARY = "library/library.duckdb"
+LIBRARY_BEING_MADE = "library/.library.duckdb"
 
 
 def left_out(pattern: str, path: str) -> bool:
     return re.search(pattern, path) is not None
 
 
-@pytest.mark.parametrize("path", [DOWNLOAD, DATABASE, LOG])
+@pytest.mark.parametrize("path", [DOWNLOAD, DATABASE, LOG, NEWS_PAGES])
 def test_the_first_pass_copies_data_files(path):
     assert not left_out(EXCLUDE_FROM_FIRST_PASS, path)
     assert left_out(EXCLUDE_FROM_SECOND_PASS, path)
 
 
-@pytest.mark.parametrize("path", [DOWNLOAD_MANIFEST, BUILD_MANIFEST])
+@pytest.mark.parametrize("path", [DOWNLOAD_MANIFEST, BUILD_MANIFEST, NEWS_MANIFEST])
 def test_manifests_wait_for_the_second_pass(path):
     assert left_out(EXCLUDE_FROM_FIRST_PASS, path)
     assert not left_out(EXCLUDE_FROM_SECOND_PASS, path)
+
+
+@pytest.mark.parametrize("path", [LIBRARY, LIBRARY_BEING_MADE])
+def test_the_private_library_is_never_copied(path):
+    assert left_out(EXCLUDE_FROM_FIRST_PASS, path)
+    assert left_out(EXCLUDE_FROM_SECOND_PASS, path)
 
 
 @pytest.mark.parametrize("path", [APPROVAL, WORK_FILE, APPROVAL_BEING_WRITTEN])

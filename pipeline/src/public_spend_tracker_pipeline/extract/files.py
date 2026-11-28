@@ -88,7 +88,10 @@ class ExtractResult:
         """One line for the log.
 
         For example: "10100005 cofog_consolidated: downloaded release 2025-11-27".
+        A download with a message (news: what arrived) shows the message instead.
         """
+        if self.status == "downloaded" and self.message:
+            return f"{self.label}: {self.message}"
         if self.status == "downloaded":
             return f"{self.label}: downloaded release {self.release_date}"
         if self.status == "already_current":

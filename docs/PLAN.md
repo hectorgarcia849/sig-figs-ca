@@ -315,6 +315,36 @@ public_spend_tracker/
 Tooling: `uv`, `ruff`, `pyright`, `pytest` for Python; `pnpm`, `svelte-check`,
 ESLint, Prettier, Vitest, Playwright (with axe accessibility checks) for the web.
 
+## News and citations (step 5, agreed 2026-11-25)
+
+News sources are used as citations and as private research material, never
+reproduced. The first is Government of Canada news on Canada.ca (news releases
+and backgrounders, English and French, back to November 2016); more sources
+follow the same rules.
+
+- **Terms:** Canada.ca allows non-commercial reproduction with credit;
+  commercial redistribution needs each department's written permission. So the
+  site shows only what a citation needs (title, date, department, type, link),
+  never excerpts or text, and no Government of Canada wordmarks.
+- **Sources described once:** each news source is one settings entry naming its
+  publisher, how its listing is read (Canada.ca's news API first; a generic
+  RSS/Atom reader later), its licence and its reuse rule (`cite_only`).
+- **Download:** the listing (new items since the newest one held), then each
+  item's full page, fetched one at a time at a polite pace and kept untouched in
+  the private bucket. The history back to 2016 (about 70,000 pages) is filled in
+  once from a laptop by a command that can resume; after that, runs fetch only
+  new pages.
+- **Public and private kept apart:** `news_items` (source, link, link in the
+  other language, date, department, type, title, topics, minister) is in the
+  public database. The cleaned full text is in a separate private database,
+  `library.duckdb`, with full-text search. Nothing public (`pst export`, the
+  site, any data release) reads that file, and a test checks it.
+- **Release review:** news goes live once a week (Mondays), so there is one
+  review a week; the review lists new announcements without their text.
+- **Site:** `/en/announcements` and `/fr/announcements`: titles linking to
+  Canada.ca, filtered by department, type and month, with
+  "Source: Government of Canada (Canada.ca)".
+
 ## Deferred topics
 
 - Visitor analytics (none at launch; wanted later. Quebec's privacy law
@@ -327,6 +357,14 @@ ESLint, Prettier, Vitest, Playwright (with axe accessibility checks) for the web
 - Visual identity: typography, colours, chart style guide
 - Security basics: dependency updates, least-privilege service accounts
 - Governing-party band on trend charts
+- Ridings page, next round: show how a riding's result changed from one
+  election to the next (winner and party, vote shares, margin, turnout).
+  The 2025 election was the first on the 343 ridings of the 2023 boundaries,
+  so earlier results must be matched to today's ridings; Elections Canada's
+  own redistributed ("transposed") results are the source to check first
+- Research assistant: an AI agent for the owner's own use that searches the
+  private news library, suggests insights and site updates with citations, and
+  changes nothing without the owner's review
 
 ## Principles
 

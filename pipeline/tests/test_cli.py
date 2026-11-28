@@ -25,20 +25,29 @@ class StandIns:
 
     def __init__(self, monkeypatch, extract_code=0, build_code=0, reasons=("something new",)):
         self.calls = []
+        self.options = {}
         monkeypatch.setattr(cli, "reasons_to_build", lambda data_root: list(reasons))
         monkeypatch.setattr(cli, "sync_data", self.sync_stand_in)
         monkeypatch.setattr(cli, "diff_builds", self.diff_stand_in)
         monkeypatch.setattr(cli, "run_extract", self.stand_in("extract", extract_code))
         monkeypatch.setattr(cli, "build_everything", self.stand_in("build", build_code))
+        monkeypatch.setattr(cli, "run_backfill_news", self.stand_in("backfill-news", 0))
+        monkeypatch.setattr(cli, "run_make_library", self.stand_in("library", 0))
+        monkeypatch.setattr(cli, "run_search", self.search_stand_in)
         monkeypatch.setattr(cli, "export_site", self.export_stand_in)
         monkeypatch.setattr(cli, "approve_build", self.approve_stand_in)
 
     def stand_in(self, step, code):
-        def run(data_root):
+        def run(data_root, **options):
             self.calls.append((step, data_root))
+            self.options[step] = options
             return code
 
         return run
+
+    def search_stand_in(self, words, data_root, limit):
+        self.calls.append(("search", data_root, words, limit))
+        return 0
 
     def diff_stand_in(self, data_root, build_id, against):
         self.calls.append(("diff", data_root, build_id, against))
@@ -62,7 +71,19 @@ def test_help_lists_every_subcommand(capsys):
         cli.main(["--help"])
     assert exit_info.value.code == 0
     help_text = capsys.readouterr().out
-    for subcommand in ("extract", "build", "update", "status", "diff", "approve", "export", "sync"):
+    for subcommand in (
+        "extract",
+        "build",
+        "update",
+        "status",
+        "diff",
+        "approve",
+        "export",
+        "sync",
+        "backfill-news",
+        "library",
+        "search",
+    ):
         assert subcommand in help_text
 
 
@@ -70,6 +91,34 @@ def test_data_root_is_passed_to_the_step(monkeypatch, tmp_path):
     steps = StandIns(monkeypatch)
     assert cli.main(["--data-root", str(tmp_path), "build"]) == 0
     assert steps.calls == [("build", tmp_path)]
+
+
+def test_news_is_only_downloaded_when_asked_for(monkeypatch, tmp_path):
+    steps = StandIns(monkeypatch)
+    assert cli.main(["--data-root", str(tmp_path), "extract"]) == 0
+    assert steps.options["extract"] == {"news_too": False}
+    assert cli.main(["--data-root", str(tmp_path), "extract", "--news"]) == 0
+    assert steps.options["extract"] == {"news_too": True}
+    assert cli.main(["--data-root", str(tmp_path), "update", "--news"]) == 0
+    assert steps.options["extract"] == {"news_too": True}
+
+
+def test_backfill_news_runs_the_backfill(monkeypatch, tmp_path):
+    steps = StandIns(monkeypatch)
+    assert cli.main(["--data-root", str(tmp_path), "backfill-news"]) == 0
+    assert steps.calls == [("backfill-news", tmp_path)]
+
+
+def test_library_and_search(monkeypatch, tmp_path):
+    steps = StandIns(monkeypatch)
+    assert cli.main(["--data-root", str(tmp_path), "library"]) == 0
+    assert cli.main(["--data-root", str(tmp_path), "search", "housing accelerator"]) == 0
+    assert cli.main(["--data-root", str(tmp_path), "search", "ports", "--limit", "5"]) == 0
+    assert steps.calls == [
+        ("library", tmp_path),
+        ("search", tmp_path, "housing accelerator", 20),
+        ("search", tmp_path, "ports", 5),
+    ]
 
 
 def test_update_extracts_then_builds(monkeypatch, tmp_path):
@@ -160,6 +209,7 @@ def test_status_on_an_empty_folder(tmp_path, capsys):
     assert "10-10-0005-01  cofog_consolidated           not downloaded" in output
     assert "elections      ge45_results_by_candidate    not downloaded" in output
     assert "nrcan          land_outline                 not downloaded" in output
+    assert "canada_news    news                         not downloaded" in output
     assert "Builds (newest first)\n  none yet" in output
     assert "Approved build: none yet" in output
 

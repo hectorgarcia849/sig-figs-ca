@@ -1,6 +1,7 @@
 """The pst command: one front door to the pipeline.
 
     pst extract   download new releases: Statistics Canada tables and other published files
+                  (add --news to download news as well)
     pst build     build and check the database from everything downloaded
     pst update    extract, then build if anything new arrived: the everyday command
     pst status    show downloads, builds and the approved build (changes nothing)
@@ -8,6 +9,10 @@
     pst export    write a build's figures as JSON for the site (web/data/)
     pst sync      copy new files between data/ and the Cloud Storage bucket
     pst diff      what changed between a build and the approved build
+    pst backfill-news  download every news page not held yet (hours the first time;
+                  safe to stop and run again)
+    pst library   make the private news library on this laptop (never synced)
+    pst search    find news articles in the library by their words
 
 Run it from anywhere in the repository with "uv run pst <subcommand>".
 
@@ -15,6 +20,9 @@ Every subcommand accepts --data-root to use another data folder, e.g.
 "pst --data-root /tmp/test build". Without it, the PST_DATA_ROOT environment
 variable is used, and without that, ./data.
 
+search takes the words to look for, and --limit (how many results; 20 by default).
+extract and update take --news (also download news, up to
+settings.NEWS_PAGES_PER_RUN pages).
 approve takes an optional build ID (the newest complete build by default).
 export takes --build (which build; the approved one by default) and --out
 (where to write; web/data/ by default).
@@ -39,7 +47,10 @@ from public_spend_tracker_pipeline.build.needed import reasons_to_build
 from public_spend_tracker_pipeline.build.run import build_everything
 from public_spend_tracker_pipeline.common.paths import (
     BUILD_MANIFEST_FILE_NAME,
+    MANIFEST_FILE_NAME,
+    complete_batches,
     complete_releases,
+    raw_batch_folder,
     raw_table_folder,
     serving_build_folder,
     stored_builds,
@@ -47,13 +58,16 @@ from public_spend_tracker_pipeline.common.paths import (
 from public_spend_tracker_pipeline.common.settings import (
     DATA_BUCKET,
     DATA_ROOT,
+    NEWS_SOURCES,
     PUBLISHED_FILES,
     STATCAN_TABLES,
     WEB_DATA_FOLDER,
 )
 from public_spend_tracker_pipeline.common.sync import DIRECTIONS, Direction, sync_data
 from public_spend_tracker_pipeline.extract import statcan
-from public_spend_tracker_pipeline.extract.run import run_extract
+from public_spend_tracker_pipeline.extract.news import NEWS_TABLE, SAVED
+from public_spend_tracker_pipeline.extract.run import run_backfill_news, run_extract
+from public_spend_tracker_pipeline.library import SEARCH_RESULTS, run_make_library, run_search
 from public_spend_tracker_pipeline.release.approve import approve_build, approved_build
 from public_spend_tracker_pipeline.release.diff import checks_passed, diff_builds
 from public_spend_tracker_pipeline.release.export import export_site
@@ -73,9 +87,9 @@ FAILURE = 1
 # --- Subcommands ------------------------------------------------------------
 
 
-def extract(data_root: Path) -> int:
+def extract(data_root: Path, news: bool = False) -> int:
     """Download new releases: Statistics Canada tables and other published files."""
-    return run_extract(data_root)
+    return run_extract(data_root, news_too=news)
 
 
 def build(data_root: Path) -> int:
@@ -83,7 +97,7 @@ def build(data_root: Path) -> int:
     return build_everything(data_root)
 
 
-def update(data_root: Path) -> int:
+def update(data_root: Path, news: bool = False) -> int:
     """Extract, then build if anything new arrived.
 
     Stops before building if any download failed: a failed download could mean
@@ -91,7 +105,7 @@ def update(data_root: Path) -> int:
     data that may be out of date. Builds only when the downloads are newer than
     the newest build (see build/needed.py); "pst build" always builds.
     """
-    if run_extract(data_root) != SUCCESS:
+    if run_extract(data_root, news_too=news) != SUCCESS:
         print("Some downloads failed, so nothing was built.", file=sys.stderr)
         return FAILURE
     reasons = reasons_to_build(data_root)
@@ -145,6 +159,21 @@ def diff(data_root: Path, build: str | None = None, against: str | None = None) 
     return diff_builds(data_root, build, against)
 
 
+def backfill_news(data_root: Path) -> int:
+    """Download every news page not held yet. Safe to stop and run again."""
+    return run_backfill_news(data_root)
+
+
+def library(data_root: Path) -> int:
+    """Make the private news library on this laptop: article text, searchable."""
+    return run_make_library(data_root)
+
+
+def search(data_root: Path, words: str, limit: int = SEARCH_RESULTS) -> int:
+    """Find news articles in the library by their words, best matches first."""
+    return run_search(words, data_root, limit)
+
+
 # --- What "status" shows ----------------------------------------------------
 
 
@@ -157,7 +186,28 @@ def _download_lines(data_root: Path) -> list[str]:
     for source_file in PUBLISHED_FILES:
         folder = raw_table_folder(source_file.source, source_file.name, data_root)
         lines.append(_download_line(source_file.source, source_file.name, folder))
+    for source in NEWS_SOURCES:
+        lines.append(_news_line(source.name, data_root))
     return lines
+
+
+def _news_line(source: str, data_root: Path) -> str:
+    """One line for a news source: its newest batch, how many batches and pages it holds.
+
+    For example: "canada_news    news    20261130-150012-001   16 batches, 31,840 pages saved".
+    """
+    batches = complete_batches(raw_table_folder(source, NEWS_TABLE, data_root))
+    if not batches:
+        return f"{source:<{TABLE_NUMBER_WIDTH}}  {NEWS_TABLE:<{NAME_WIDTH}} not downloaded"
+    saved = 0
+    for batch_id in batches:
+        manifest_file = (
+            raw_batch_folder(source, NEWS_TABLE, batch_id, data_root) / MANIFEST_FILE_NAME
+        )
+        pages = json.loads(manifest_file.read_text(encoding="utf-8"))["pages"]
+        saved += sum(page["status"] == SAVED for page in pages)
+    count = f"{len(batches)} batch{'es' if len(batches) > 1 else ''}, {saved:,} pages saved"
+    return f"{source:<{TABLE_NUMBER_WIDTH}}  {NEWS_TABLE:<{NAME_WIDTH}} {batches[-1]}   {count}"
 
 
 def _download_line(label: str, name: str, folder: Path) -> str:
@@ -195,6 +245,26 @@ def _build_lines(data_root: Path) -> list[str]:
 
 
 # --- Reading the command line -----------------------------------------------
+
+
+def _add_news_option(subcommand: argparse.ArgumentParser) -> None:
+    """The option "pst extract" and "pst update" take."""
+    subcommand.add_argument(
+        "--news",
+        action="store_true",
+        help="also download news (up to settings.NEWS_PAGES_PER_RUN pages)",
+    )
+
+
+def _add_search_options(subcommand: argparse.ArgumentParser) -> None:
+    """The options only "pst search" takes."""
+    subcommand.add_argument("words", help='what to look for, e.g. "housing accelerator"')
+    subcommand.add_argument(
+        "--limit",
+        type=int,
+        default=SEARCH_RESULTS,
+        help=f"how many articles to show (default: {SEARCH_RESULTS})",
+    )
 
 
 def _add_approve_options(subcommand: argparse.ArgumentParser) -> None:
@@ -262,14 +332,19 @@ def _add_sync_options(subcommand: argparse.ArgumentParser) -> None:
 
 
 # Every subcommand, in the order "pst --help" lists them.
-SUBCOMMANDS = (extract, build, update, status, diff, approve, export, sync)
+SUBCOMMANDS = (
+    extract, build, update, status, diff, approve, export, sync, backfill_news, library, search,
+)  # fmt: skip
 
 # Subcommands with options of their own, and the function that adds them.
 SUBCOMMAND_OPTIONS = {
+    extract: _add_news_option,
+    update: _add_news_option,
     diff: _add_diff_options,
     approve: _add_approve_options,
     export: _add_export_options,
     sync: _add_sync_options,
+    search: _add_search_options,
 }
 
 # Options every subcommand shares, which are not passed on as subcommand options.
@@ -291,7 +366,8 @@ def make_parser() -> argparse.ArgumentParser:
     subcommands = parser.add_subparsers(title="subcommands", required=True, metavar="SUBCOMMAND")
     for function in SUBCOMMANDS:
         summary = function.__doc__.splitlines()[0]
-        subcommand = subcommands.add_parser(function.__name__, help=summary, description=summary)
+        name = function.__name__.replace("_", "-")  # backfill_news -> backfill-news
+        subcommand = subcommands.add_parser(name, help=summary, description=summary)
         subcommand.set_defaults(run=function)
         if function in SUBCOMMAND_OPTIONS:
             SUBCOMMAND_OPTIONS[function](subcommand)

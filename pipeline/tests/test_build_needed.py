@@ -7,10 +7,11 @@ from public_spend_tracker_pipeline.build.needed import reasons_to_build
 from public_spend_tracker_pipeline.common.paths import (
     BUILD_MANIFEST_FILE_NAME,
     MANIFEST_FILE_NAME,
+    raw_batch_folder,
     raw_release_folder,
     serving_build_folder,
 )
-from public_spend_tracker_pipeline.common.settings import STATCAN_TABLES
+from public_spend_tracker_pipeline.common.settings import CANADA_NEWS, STATCAN_TABLES
 
 RELEASE = date(2025, 11, 27)
 NEWER = date(2026, 11, 26)
@@ -67,3 +68,26 @@ def test_an_unfinished_build_does_not_count(tmp_path):
     download(tmp_path, first, NEWER)
     make_build(tmp_path, "20261126-153000", {}, complete=False)  # failed: no manifest
     assert len(reasons_to_build(tmp_path)) == 1  # still compared with the last complete build
+
+
+def news_batch(data_root, batch_id):
+    folder = raw_batch_folder(CANADA_NEWS.name, "news", batch_id, data_root)
+    folder.mkdir(parents=True)
+    (folder / MANIFEST_FILE_NAME).write_text("{}", encoding="utf-8")
+
+
+def test_a_new_news_batch_needs_a_build(tmp_path):
+    releases = every_table_downloaded(tmp_path)
+    news_batch(tmp_path, "20261130-150000-001")
+    make_build(tmp_path, BUILD, releases)
+    manifest_file = serving_build_folder(BUILD, tmp_path) / BUILD_MANIFEST_FILE_NAME
+    manifest = json.loads(manifest_file.read_text(encoding="utf-8"))
+    manifest["sources"].append({"table_name": "canada_news", "release": "20261130-150000-001"})
+    manifest_file.write_text(json.dumps(manifest), encoding="utf-8")
+    assert reasons_to_build(tmp_path) == []
+
+    news_batch(tmp_path, "20261207-150000-001")
+    assert reasons_to_build(tmp_path) == [
+        f"canada_news: news batch 20261207-150000-001 is not in build {BUILD} "
+        "(it used 20261130-150000-001)"
+    ]

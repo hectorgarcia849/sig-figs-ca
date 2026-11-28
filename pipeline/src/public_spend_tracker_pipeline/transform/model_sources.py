@@ -1,11 +1,13 @@
 """The sources every figure links to.
 
-One dataset, sources, with one row per Statistics Canada table and Elections
-Canada file used in the build: its official titles, the release we used, links
+One dataset, sources, with one row per Statistics Canada table, Elections
+Canada file and news source used in the build: its official titles, the release we used, links
 to where it is published, its licence, and fingerprints of the exact files we
 downloaded. Statistics Canada tables also have a table number and a permanent
 citation link (DOI); the other published files (Elections Canada, Natural
-Resources Canada) have neither, so those are empty.
+Resources Canada) have neither, so those are empty. A news source's release is
+the day of its newest download batch, and its fingerprint is that of the
+batch's manifest, which lists the fingerprint of every page in it.
 
 It is read from the download manifests rather than from other datasets, so
 like the staged transformers it is handed the release folders by the runner.
@@ -17,9 +19,10 @@ must appear here. Those datasets are listed as inputs so this runs last.
 
 from __future__ import annotations
 
+import hashlib
 import json
 from collections.abc import Sequence
-from datetime import date
+from datetime import date, datetime
 from pathlib import Path
 
 import duckdb
@@ -29,6 +32,7 @@ from public_spend_tracker_pipeline.common.settings import (
     ENGLISH,
     ENGLISH_AND_FRENCH,
     FRENCH,
+    NewsSource,
     PublishedFile,
     StatCanTable,
 )
@@ -92,6 +96,7 @@ class Sources(Transformer):
                         release used. The runner passes the same releases the
                         staged datasets were built from.
     published_releases  The same for each other published file.
+    news_batches        Each news source with the folder of its newest batch.
     """
 
     name = "sources"
@@ -113,14 +118,17 @@ class Sources(Transformer):
         self,
         releases: Sequence[tuple[StatCanTable, Path]],
         published_releases: Sequence[tuple[PublishedFile, Path]] = (),
+        news_batches: Sequence[tuple[NewsSource, Path]] = (),
     ) -> None:
         self.releases = releases
         self.published_releases = published_releases
+        self.news_batches = news_batches
 
     def transform(self, db: duckdb.DuckDBPyConnection) -> duckdb.DuckDBPyRelation:
         """Read each manifest and write one row per table or file."""
         rows = [_source_row(table, folder) for table, folder in self.releases]
         rows += [_published_row(file, folder) for file, folder in self.published_releases]
+        rows += [_news_row(source, folder) for source, folder in self.news_batches]
         return db.sql(f"""
             -- Download time, stored as UTC without a time zone so any tool can read it.
             SELECT * REPLACE (
@@ -198,6 +206,33 @@ def _published_row(source_file: PublishedFile, release_folder: Path) -> tuple:
         manifest["licence"],
         manifest["licence_url"],
     )
+
+
+def _news_row(source: NewsSource, batch_folder: Path) -> tuple:
+    """One row of the sources dataset for a news source, from its newest batch's manifest."""
+    manifest_text = (batch_folder / MANIFEST_FILE_NAME).read_bytes()
+    manifest = json.loads(manifest_text)
+    return (
+        source.name,
+        source.publisher,
+        None,  # no table number
+        source.title_en,
+        source.title_fr,
+        batch_day(manifest["batch"]),
+        manifest["fetched_at"],
+        source.home_url,
+        source.home_url_fr,
+        None,  # no DOI
+        hashlib.sha256(manifest_text).hexdigest(),
+        None,  # one manifest covers every language
+        manifest["licence"],
+        manifest["licence_url"],
+    )
+
+
+def batch_day(batch_id: str) -> date:
+    """The day a download batch was made, from its ID: "20261130-150012-001" -> 2026-11-30."""
+    return datetime.strptime(batch_id[:8], "%Y%m%d").date()
 
 
 def table_number(product_id: str) -> str:
