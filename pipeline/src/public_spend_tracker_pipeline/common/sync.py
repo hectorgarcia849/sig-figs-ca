@@ -29,6 +29,9 @@ it safe:
     The private news library (library/) is never copied either way: it holds
         article text for the owner's own research, stays on the laptop that
         made it, and can be made again from the downloaded pages.
+    The research data (research/) is never copied either way: it is large
+        (gigabytes of trade data), only the owner's laptop uses it, and the
+        daily GitHub run, which pulls the bucket, has no need for it.
 """
 
 from __future__ import annotations
@@ -46,6 +49,7 @@ from public_spend_tracker_pipeline.common.paths import (
     CURRENT_BUILD_FILE_NAME,
     LIBRARY,
     MANIFEST_FILE_NAME,
+    RESEARCH,
     SERVING,
     new_build_id,
 )
@@ -67,12 +71,14 @@ _MANIFEST = rf"{_ANY_FOLDER}({re.escape(MANIFEST_FILE_NAME)}|{re.escape(BUILD_MA
 _HIDDEN = rf"{_ANY_FOLDER}\..*"
 _APPROVAL = rf"{re.escape(SERVING)}/{re.escape(CURRENT_BUILD_FILE_NAME)}"
 _LIBRARY = rf"{re.escape(LIBRARY)}/.*"
+_RESEARCH = rf"{re.escape(RESEARCH)}/.*"
 
-# Pass 1 leaves out manifests, the approval, hidden work files and the library.
-EXCLUDE_FROM_FIRST_PASS = rf"^({_MANIFEST}|{_HIDDEN}|{_APPROVAL}|{_LIBRARY})$"
-# Pass 2 leaves out everything except manifests (and still hidden work files
-# and the library).
-EXCLUDE_FROM_SECOND_PASS = rf"^((?!{_MANIFEST}$).*|{_HIDDEN}|{_LIBRARY})$"
+# Pass 1 leaves out manifests, the approval, hidden work files, the library
+# and the research data.
+EXCLUDE_FROM_FIRST_PASS = rf"^({_MANIFEST}|{_HIDDEN}|{_APPROVAL}|{_LIBRARY}|{_RESEARCH})$"
+# Pass 2 leaves out everything except manifests (and still hidden work files,
+# the library and the research data).
+EXCLUDE_FROM_SECOND_PASS = rf"^((?!{_MANIFEST}$).*|{_HIDDEN}|{_LIBRARY}|{_RESEARCH})$"
 
 
 class SyncError(Exception):

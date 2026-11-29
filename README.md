@@ -104,6 +104,38 @@ or `CHECK FAILED`:
 grep -rE "SOURCE CHANGED|CHECK FAILED" data/logs/
 ```
 
+## Research data
+
+Data for the owner's own research, never part of the site, has its own two
+commands and its own folder, `data/research/` (laid out like `data/`):
+
+```bash
+uv run pst research-extract     # download Statistics Canada's yearly trade files that changed
+uv run pst research-build       # build data/research/serving/build=<id>/research.duckdb
+uv run pst lineage --research   # trace the newest research build, like a site build
+```
+
+It holds Statistics Canada's Canadian International Merchandise Trade (CIMT)
+files from 2012: imports (10-digit HS codes) and domestic exports (8-digit
+codes), every month, by country, province and US state. Each year's zip is a
+published file of its own; the extractor first compares the server's size and
+date with the stored release, so unchanged years are not downloaded again.
+
+The research build is checked like the site's and writes a build manifest,
+but it never touches the site's builds, approval, export or API, and
+`pst sync` leaves `data/research/` out (it is gigabytes, and the daily GitHub
+run does not need it). Its model tables:
+
+| Table | One row per |
+|---|---|
+| `imports_monthly`, `domestic_exports_monthly` | month × code × country × province × US state (value, quantity, unit) |
+| `import_codes_monthly`, `domestic_export_codes_monthly` | month × code that existed, with its names that month |
+| `code_continuity` | flow × code length × product group × year × comparison: share of the year's value in codes also traded the year before, or in 2012 |
+
+Import and export 8-digit codes are different classifications, and Statistics
+Canada names import codes only at 6 and 10 digits. Open the database
+read-only from an analysis, e.g. `duckdb.connect(path, read_only=True)`.
+
 ## The site
 
 ```bash

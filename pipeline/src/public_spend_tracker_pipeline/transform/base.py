@@ -6,6 +6,8 @@ A transformer produces one dataset. It declares:
     description  one plain-English line, shown in logs and the build record
     stage        paths.STAGED or paths.MODEL: tells the runner where to save it
     inputs       the datasets it reads, e.g. ("cofog_consolidated",)
+    source       staged datasets only, when the name differs: the download it
+                 reads, e.g. "cimt_imports_2025" for the dataset cimt_import_names
     layout       model datasets only: what each column is (see Layout), so
                  two builds can be compared table by table (release/compare.py)
 
@@ -131,6 +133,10 @@ class Transformer(ABC):
     release: date | None = None
     # Model transformers describe their columns; staged ones leave it empty.
     layout: Layout | None = None
+    # Staged transformers whose name is not their download's set this to the
+    # download's name, so the build manifest (and the lineage page) can say
+    # which download each staged dataset comes from.
+    source: str | None = None
 
     @abstractmethod
     def transform(self, db: duckdb.DuckDBPyConnection) -> duckdb.DuckDBPyRelation:

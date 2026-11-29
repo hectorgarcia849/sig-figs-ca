@@ -14,6 +14,8 @@
     pst backfill-news  download every news page not held yet (hours the first time;
                   safe to stop and run again)
     pst library   make the private news library on this laptop (never synced)
+    pst research-extract  download Statistics Canada's yearly trade files (CIMT) for research
+    pst research-build    build the research database (research.duckdb) from them
     pst search    find news articles in the library by their words
 
 Run it from anywhere in the repository with "uv run pst <subcommand>".
@@ -30,8 +32,9 @@ export takes --build (which build; the approved one by default) and --out
 (where to write; web/data/ by default).
 diff takes an optional build ID (the newest complete build by default) and
 --against (the build to compare with; the approved one by default).
-lineage takes an optional build ID (the newest complete build by default) and
---out (where to save the page; the build's folder by default).
+lineage takes an optional build ID (the newest complete build by default),
+--out (where to save the page; the build's folder by default) and --research
+(trace a research build instead of a site build).
 sync takes pull or push, plus --with-approval (push the approval too),
 --dry-run (list what would be copied) and --bucket (another bucket).
 
@@ -48,6 +51,7 @@ from datetime import datetime
 from pathlib import Path
 
 from public_spend_tracker_pipeline.build.needed import reasons_to_build
+from public_spend_tracker_pipeline.build.research import build_research
 from public_spend_tracker_pipeline.build.run import build_everything
 from public_spend_tracker_pipeline.common.paths import (
     BUILD_MANIFEST_FILE_NAME,
@@ -69,6 +73,7 @@ from public_spend_tracker_pipeline.common.settings import (
 )
 from public_spend_tracker_pipeline.common.sync import DIRECTIONS, Direction, sync_data
 from public_spend_tracker_pipeline.extract import statcan
+from public_spend_tracker_pipeline.extract.cimt import run_research_extract
 from public_spend_tracker_pipeline.extract.news import NEWS_TABLE, SAVED
 from public_spend_tracker_pipeline.extract.run import run_backfill_news, run_extract
 from public_spend_tracker_pipeline.library import SEARCH_RESULTS, run_make_library, run_search
@@ -164,9 +169,21 @@ def diff(data_root: Path, build: str | None = None, against: str | None = None) 
     return diff_builds(data_root, build, against)
 
 
-def lineage(data_root: Path, build: str | None = None, out: Path | None = None) -> int:
+def lineage(
+    data_root: Path, build: str | None = None, out: Path | None = None, research: bool = False
+) -> int:
     """A page tracing a build from its downloads to the site: every step, check and its code."""
-    return write_lineage(data_root, build, out)
+    return write_lineage(data_root, build, out, research)
+
+
+def research_extract(data_root: Path) -> int:
+    """Download Statistics Canada's yearly trade files (CIMT) for the research build."""
+    return run_research_extract(data_root)
+
+
+def research_build(data_root: Path) -> int:
+    """Build the research database (research.duckdb) from the downloaded trade files."""
+    return build_research(data_root)
 
 
 def backfill_news(data_root: Path) -> int:
@@ -330,6 +347,11 @@ def _add_lineage_options(subcommand: argparse.ArgumentParser) -> None:
         type=Path,
         help="where to save the page (default: lineage.html in the build's folder)",
     )
+    subcommand.add_argument(
+        "--research",
+        action="store_true",
+        help="trace a research build (data/research) instead of a site build",
+    )
 
 
 def _add_sync_options(subcommand: argparse.ArgumentParser) -> None:
@@ -359,7 +381,7 @@ def _add_sync_options(subcommand: argparse.ArgumentParser) -> None:
 # Every subcommand, in the order "pst --help" lists them.
 SUBCOMMANDS = (
     extract, build, update, status, diff, lineage, approve, export, sync, backfill_news, library,
-    search,
+    search, research_extract, research_build,
 )  # fmt: skip
 
 # Subcommands with options of their own, and the function that adds them.

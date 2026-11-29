@@ -48,6 +48,14 @@ status:
 diff *build:
     uv run pst diff {{build}}
 
+# Download Statistics Canada's yearly trade files (CIMT) that changed, for research
+research-extract:
+    uv run pst research-extract
+
+# Build the research database (data/research/serving/build=<id>/research.duckdb)
+research-build:
+    uv run pst research-build
+
 # A page tracing a build from its downloads to the site, with every check and the code of each step
 lineage *options:
     uv run pst lineage {{options}}

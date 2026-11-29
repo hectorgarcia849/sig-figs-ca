@@ -33,6 +33,10 @@ NEWS_PAGES = "raw/source=canada_news/table=news/batch=20261130-150000-001/pages.
 NEWS_MANIFEST = "raw/source=canada_news/table=news/batch=20261130-150000-001/_manifest.json"
 LIBRARY = "library/library.duckdb"
 LIBRARY_BEING_MADE = "library/.library.duckdb"
+RESEARCH_DOWNLOAD = (
+    "research/raw/source=statcan_cimt/table=cimt_imports_2025/release=2026-11-28/x.zip"
+)
+RESEARCH_MANIFEST = "research/serving/build=20261128-120000/build_manifest.json"
 
 
 def left_out(pattern: str, path: str) -> bool:
@@ -53,6 +57,12 @@ def test_manifests_wait_for_the_second_pass(path):
 
 @pytest.mark.parametrize("path", [LIBRARY, LIBRARY_BEING_MADE])
 def test_the_private_library_is_never_copied(path):
+    assert left_out(EXCLUDE_FROM_FIRST_PASS, path)
+    assert left_out(EXCLUDE_FROM_SECOND_PASS, path)
+
+
+@pytest.mark.parametrize("path", [RESEARCH_DOWNLOAD, RESEARCH_MANIFEST])
+def test_the_research_data_is_never_copied(path):
     assert left_out(EXCLUDE_FROM_FIRST_PASS, path)
     assert left_out(EXCLUDE_FROM_SECOND_PASS, path)
 

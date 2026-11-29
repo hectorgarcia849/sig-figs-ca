@@ -33,6 +33,8 @@ class StandIns:
         monkeypatch.setattr(cli, "run_extract", self.stand_in("extract", extract_code))
         monkeypatch.setattr(cli, "build_everything", self.stand_in("build", build_code))
         monkeypatch.setattr(cli, "run_backfill_news", self.stand_in("backfill-news", 0))
+        monkeypatch.setattr(cli, "run_research_extract", self.stand_in("research-extract", 0))
+        monkeypatch.setattr(cli, "build_research", self.stand_in("research-build", 0))
         monkeypatch.setattr(cli, "run_make_library", self.stand_in("library", 0))
         monkeypatch.setattr(cli, "run_search", self.search_stand_in)
         monkeypatch.setattr(cli, "export_site", self.export_stand_in)
@@ -54,8 +56,8 @@ class StandIns:
         self.calls.append(("diff", data_root, build_id, against))
         return 0
 
-    def lineage_stand_in(self, data_root, build_id, out):
-        self.calls.append(("lineage", data_root, build_id, out))
+    def lineage_stand_in(self, data_root, build_id, out, research):
+        self.calls.append(("lineage", data_root, build_id, out, research))
         return 0
 
     def sync_stand_in(self, data_root, direction, bucket, with_approval, dry_run):
@@ -89,6 +91,8 @@ def test_help_lists_every_subcommand(capsys):
         "backfill-news",
         "library",
         "search",
+        "research-extract",
+        "research-build",
     ):
         assert subcommand in help_text
 
@@ -156,10 +160,20 @@ def test_lineage_defaults_to_the_newest_build_and_its_folder(monkeypatch, tmp_pa
     root = ["--data-root", str(tmp_path)]
     assert cli.main([*root, "lineage"]) == 0
     assert cli.main([*root, "lineage", "20261126-153000", "--out", "page.html"]) == 0
+    assert cli.main([*root, "lineage", "--research"]) == 0
     assert steps.calls == [
-        ("lineage", tmp_path, None, None),
-        ("lineage", tmp_path, "20261126-153000", Path("page.html")),
+        ("lineage", tmp_path, None, None, False),
+        ("lineage", tmp_path, "20261126-153000", Path("page.html"), False),
+        ("lineage", tmp_path, None, None, True),
     ]
+
+
+def test_research_commands_run_their_steps(monkeypatch, tmp_path):
+    steps = StandIns(monkeypatch)
+    root = ["--data-root", str(tmp_path)]
+    assert cli.main([*root, "research-extract"]) == 0
+    assert cli.main([*root, "research-build"]) == 0
+    assert steps.calls == [("research-extract", tmp_path), ("research-build", tmp_path)]
 
 
 def test_sync_passes_on_its_choices(monkeypatch, tmp_path):

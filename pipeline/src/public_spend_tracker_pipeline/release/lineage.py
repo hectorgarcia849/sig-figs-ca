@@ -49,6 +49,7 @@ from dataclasses import dataclass, field
 from datetime import date
 from pathlib import Path
 
+from public_spend_tracker_pipeline.build.research import research_model_transformers
 from public_spend_tracker_pipeline.build.run import model_transformers
 from public_spend_tracker_pipeline.common.paths import (
     BUILD_MANIFEST_FILE_NAME,
@@ -60,6 +61,7 @@ from public_spend_tracker_pipeline.common.paths import (
     raw_batch_folder,
     raw_release_folder,
     raw_table_folder,
+    research_root,
     serving_build_folder,
 )
 from public_spend_tracker_pipeline.common.settings import (
@@ -70,6 +72,7 @@ from public_spend_tracker_pipeline.common.settings import (
     PUBLISHED_FILES,
     REPOSITORY_ROOT,
     STATCAN_TABLES,
+    cimt_files,
 )
 from public_spend_tracker_pipeline.extract import statcan
 from public_spend_tracker_pipeline.extract.news import NEWS_TABLE
@@ -86,6 +89,7 @@ from public_spend_tracker_pipeline.release.export import (
     RIDING_FILES,
 )
 from public_spend_tracker_pipeline.transform.base import Transformer
+from public_spend_tracker_pipeline.transform.staged_cimt import StagedCimtNames, StagedCimtTrade
 from public_spend_tracker_pipeline.transform.staged_elections import staged_elections_transformer
 from public_spend_tracker_pipeline.transform.staged_statcan import StagedStatCanTable
 
@@ -164,6 +168,7 @@ class Lineage:
     edges: list[tuple[str, str]]
     dashed: set[tuple[str, str]]
     notes: list[str]
+    research: bool = False
 
 
 # --- Reading the build ------------------------------------------------------
@@ -174,8 +179,13 @@ def read_lineage(
     data_root: Path = DATA_ROOT,
     repository_root: Path = REPOSITORY_ROOT,
     file_at_commit: FileAtCommit | None = None,
+    research: bool = False,
 ) -> Lineage:
-    """Everything the page shows about one build, from what the build recorded."""
+    """Everything the page shows about one build, from what the build recorded.
+
+    data_root is the folder the build is in: data/ for the site's builds,
+    data/research/ for research builds (research=True), which have no site export.
+    """
     manifest_file = serving_build_folder(build_id, data_root) / BUILD_MANIFEST_FILE_NAME
     if not manifest_file.is_file():
         raise LineageError(f"Build {build_id} is not complete: {manifest_file} does not exist")
@@ -194,6 +204,10 @@ def read_lineage(
     for dataset in datasets:
         if dataset["stage"] == STAGED:
             staged_by_name[dataset["name"]].append(dataset)
+    # The download each staged dataset reads: its own name, unless it says otherwise.
+    staged_source = {
+        name: releases[0].get("source") or name for name, releases in staged_by_name.items()
+    }
     model = [dataset for dataset in datasets if dataset["stage"] == MODEL]
 
     for source in manifest["sources"]:
@@ -201,14 +215,16 @@ def read_lineage(
         nodes[node.id] = node
 
     for name, releases in staged_by_name.items():
-        node = _staged_node(name, releases, code, data_root)
+        node = _staged_node(name, releases, code, data_root, staged_source[name])
         nodes[node.id] = node
-        if _node_id(RAW, name) in nodes:
-            edges.append((_node_id(RAW, name), node.id))
+        raw_id = _node_id(RAW, staged_source[name])
+        if raw_id in nodes:
+            edges.append((raw_id, node.id))
         else:
             node.warnings.append("The build lists no download for this dataset.")
 
-    current_transformers = {t.name: t for t in model_transformers({}, {}, {})}
+    in_code = research_model_transformers() if research else model_transformers({}, {}, {})
+    current_transformers = {t.name: t for t in in_code}
     for dataset in model:
         node = _model_node(dataset, current_transformers.get(dataset["name"]), code)
         nodes[node.id] = node
@@ -226,16 +242,18 @@ def read_lineage(
     serving = _serving_node(manifest, code)
     nodes[serving.id] = serving
     edges.extend((_node_id(MODEL, dataset["name"]), serving.id) for dataset in model)
-    export = _export_node()
-    nodes[export.id] = export
-    edges.append((serving.id, export.id))
+    if not research:
+        export = _export_node()
+        nodes[export.id] = export
+        edges.append((serving.id, export.id))
 
     edges = [(a, b) for a, b in edges if a in nodes and b in nodes]
     _place_in_columns(nodes, edges)
     notes = _notes(manifest, model, current_transformers, code)
     return Lineage(
         build_id=build_id,
-        approved=approved_build(data_root) == build_id,
+        approved=not research and approved_build(data_root) == build_id,
+        research=research,
         manifest=manifest,
         nodes=nodes,
         edges=edges,
@@ -310,6 +328,9 @@ def _find_source(name: str) -> tuple[str, object] | None:
     for source in NEWS_SOURCES:
         if source.name == name:
             return NEWS_TABLE, source
+    for source_file in cimt_files():
+        if source_file.name == name:
+            return source_file.source, source_file
     return None
 
 
@@ -350,7 +371,9 @@ def _latest_release_folder(name: str, data_root: Path) -> Path | None:
     return raw_release_folder(kind, table, releases[-1], data_root) if releases else None
 
 
-def _staged_node(name: str, releases: list[dict], code: CodeReader, data_root: Path) -> Node:
+def _staged_node(
+    name: str, releases: list[dict], code: CodeReader, data_root: Path, source: str
+) -> Node:
     """A staged dataset: one table per release, each checked."""
     releases = sorted(releases, key=lambda entry: entry["release"] or "")
     newest = releases[-1]
@@ -371,14 +394,18 @@ def _staged_node(name: str, releases: list[dict], code: CodeReader, data_root: P
     ))  # fmt: skip
     for entry in releases:
         node.checks.extend({**check, "release": entry["release"]} for check in entry["checks"])
-    transformer_class = _staged_class(name, data_root)
+    if source != name:
+        node.facts.append(("Read from the download", source))
+    transformer_class = _staged_class(name, data_root, source)
     if transformer_class is not None:
         node.code.append(code.class_block(transformer_class))
     return node
 
 
-def _staged_class(name: str, data_root: Path) -> type[Transformer] | None:
+def _staged_class(name: str, data_root: Path, source: str) -> type[Transformer] | None:
     """The class that stages a source, found the way the build finds it."""
+    if any(source_file.name == source for source_file in cimt_files()):
+        return StagedCimtTrade if source == name else StagedCimtNames
     if any(table.name == name for table in STATCAN_TABLES):
         return StagedStatCanTable
     for source_file in ELECTIONS_FILES:
@@ -439,12 +466,18 @@ def _serving_node(manifest: dict, code: CodeReader) -> Node:
     """The database file the site and API read, with its measure views."""
     database = manifest.get("database", {})
     serving = manifest.get("serving") or {}
+    file = database.get("file", "")
+    research = not serving
     node = Node(
         id=SERVING,
         kind=SERVING,
-        name="fiscal.duckdb",
-        subtitle="model tables + measure views",
-        description="The database the site's export (and later the API) reads.",
+        name=Path(file).name or "database",
+        subtitle="model tables" if research else "model tables + measure views",
+        description=(
+            "The research database: open it read-only from your analysis."
+            if research
+            else "The database the site's export (and later the API) reads."
+        ),
     )
     node.facts += [
         ("File", database.get("file", "")),
@@ -805,11 +838,13 @@ def render_page(lineage: Lineage) -> str:
     manifest = lineage.manifest
     code = manifest.get("code", {})
     commit = (code.get("git_commit") or "unknown")[:7]
-    status = (
-        '<span class="chip ok">Approved: the site shows this build</span>'
-        if lineage.approved
-        else '<span class="chip cand">Candidate: not approved</span>'
-    )
+    if lineage.research:
+        status = '<span class="chip">Research build: never part of the site</span>'
+    elif lineage.approved:
+        status = '<span class="chip ok">Approved: the site shows this build</span>'
+    else:
+        status = '<span class="chip cand">Candidate: not approved</span>'
+
     total_checks = sum(len(node.checks) for node in lineage.nodes.values())
     failed = sum(not check["passed"] for node in lineage.nodes.values() for check in node.checks)
     check_chip = (
@@ -1006,16 +1041,22 @@ def _json_for_html(value: object) -> str:
 
 
 def write_lineage(
-    data_root: Path = DATA_ROOT, build_id: str | None = None, out: Path | None = None
+    data_root: Path = DATA_ROOT,
+    build_id: str | None = None,
+    out: Path | None = None,
+    research: bool = False,
 ) -> int:
     """Make the lineage page of a build (the newest complete one by default).
 
-    Saves it in the build's folder as lineage.html, or at out. Returns 0 if it
-    worked, 1 if not.
+    research=True traces a research build (data/research) instead of a site
+    build. Saves the page in the build's folder as lineage.html, or at out.
+    Returns 0 if it worked, 1 if not.
     """
+    if research:
+        data_root = research_root(data_root)
     try:
         build_id = build_id or newest_complete_build(data_root)
-        lineage = read_lineage(build_id, data_root)
+        lineage = read_lineage(build_id, data_root, research=research)
     except (LineageError, ApprovalError) as error:
         print(f"No lineage page made: {error}")
         return 1

@@ -125,6 +125,10 @@ FINGERPRINT_CHUNK_BYTES = 1024 * 1024
 DATABASE_ALIAS = "serving_database"
 IN_MEMORY_DATABASE = "memory"
 
+# The database file the model step works in when a build asks to work on disk.
+# (Serving views are only added to in-memory builds: see _save_database.)
+WORK_DATABASE_FILE_NAME = "model-work.duckdb"
+
 
 # Each source table or file, and the folders of its downloaded releases, oldest first.
 StatCanReleases = dict[StatCanTable, list[Path]]
@@ -154,6 +158,7 @@ class DatasetRecord:
     release: date | None
     rows: int
     checks: list[CheckResult]
+    source: str | None = None
     file: str = ""
     sha256: str = ""
 
@@ -164,6 +169,7 @@ class Build:
 
     build_id: str
     data_root: Path
+    database_file_name: str = DATABASE_FILE_NAME
     started_at: datetime = field(default_factory=lambda: datetime.now(UTC))
     started_clock: float = field(default_factory=time.monotonic)
     staged: list[DatasetRecord] = field(default_factory=list)
@@ -294,6 +300,8 @@ def run_build(
     build_id: str | None = None,
     data_root: Path = DATA_ROOT,
     serving: Serving | None = None,
+    database_file_name: str = DATABASE_FILE_NAME,
+    work_on_disk: bool = False,
 ) -> Path:
     """Run a whole build and return its serving folder. Raises BuildError if it stops.
 
@@ -302,8 +310,13 @@ def run_build(
     sources  The download releases used, recorded in the build manifest.
     serving  The measure views and build_info to add (main() passes Serving()).
              Leave empty to save only the model tables, as some tests do.
+    database_file_name  The database's name in the serving folder: fiscal.duckdb
+             for the site, research.duckdb for the research build.
+    work_on_disk  Build the model in a database file in the work folder instead
+             of in memory, for datasets too big to hold in memory (the
+             research build's trade data). The file is deleted with the folder.
     """
-    build = Build(build_id or new_build_id(), data_root)
+    build = Build(build_id or new_build_id(), data_root, database_file_name)
     model_in_order = dependency_order(staged, model)
     log.info(f"Build {build.build_id}: {len(staged)} staged and {len(model)} model datasets")
 
@@ -314,7 +327,7 @@ def run_build(
             with duckdb.connect() as db:
                 build.staged.append(_stage(db, transformer, build))
 
-        with duckdb.connect() as db:
+        with duckdb.connect(_model_database(build, work_on_disk)) as db:
             _offer_staged_inputs(db, build)
             for transformer in model_in_order:
                 build.model.append(_run_model(db, transformer))
@@ -331,6 +344,14 @@ def run_build(
 
     _log_summary(build, database)
     return build.serving_folder
+
+
+def _model_database(build: Build, work_on_disk: bool) -> str:
+    """Where the model step works: in memory, or in a file in the build's work folder."""
+    if not work_on_disk:
+        return ":memory:"
+    build.work_root.mkdir(parents=True, exist_ok=True)
+    return str(build.work_root / WORK_DATABASE_FILE_NAME)
 
 
 def dependency_order(
@@ -416,6 +437,7 @@ def _check(
         stage=transformer.stage,
         description=transformer.description,
         inputs=tuple(transformer.inputs),
+        source=transformer.source,
         release=transformer.release,
         rows=rows,
         checks=results,
@@ -492,7 +514,7 @@ def _save_model(db: duckdb.DuckDBPyConnection, build: Build) -> None:
 
 def _save_database(db: duckdb.DuckDBPyConnection, build: Build, serving: Serving | None) -> Path:
     """Write the database file the API will serve: the tables, then the views inside it."""
-    path = build.serving_folder / DATABASE_FILE_NAME
+    path = build.serving_folder / build.database_file_name
     path.parent.mkdir(parents=True, exist_ok=True)
     tables = [record.name for record in build.model]
     if serving is not None:
@@ -622,6 +644,7 @@ def _dataset_entry(record: DatasetRecord) -> dict:
         "description": record.description,
         "release": record.release.isoformat() if record.release else None,
         "inputs": list(record.inputs),
+        **({"source": record.source} if record.source else {}),
         "rows": record.rows,
         "file": record.file,
         "sha256": record.sha256,

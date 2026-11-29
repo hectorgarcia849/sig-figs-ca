@@ -634,3 +634,112 @@ JURISDICTIONS: tuple[Jurisdiction, ...] = (
     Jurisdiction("nt", TERRITORY, "Northwest Territories", "Yellowknife, Northwest Territories"),
     Jurisdiction("nu", TERRITORY, "Nunavut", "Iqaluit, Nunavut"),
 )
+
+
+# --- Research data -----------------------------------------------------------
+#
+# Data for the owner's own research (see docs/PLAN.md), not for the public
+# site. It has its own commands ("pst research-extract", "pst research-build"),
+# its own folder (data/research/, see paths.research_root) and its own
+# database (research.duckdb), so the site's build, export and API never carry
+# it. "pst sync" leaves the folder out: the files are large and the daily
+# GitHub run does not need them.
+
+# Statistics Canada's Canadian International Merchandise Trade (CIMT) files:
+# one zip per year and flow, each holding every month's trade by HS code,
+# country, province and US state, plus the code names with the months each
+# name applied (the newest file carries the whole history). Each year's file
+# is a published file of its own: past years change rarely, the current year
+# every month.
+CIMT_SOURCE = "statcan_cimt"
+CIMT_PUBLISHER = "Statistics Canada"
+CIMT_URL = "https://www150.statcan.gc.ca/n1/pub/71-607-x/2021004/zip"
+CIMT_PAGE = "https://www150.statcan.gc.ca/n1/pub/71-607-x/71-607-x2021004-eng.htm"
+CIMT_PAGE_FR = "https://www150.statcan.gc.ca/n1/pub/71-607-x/71-607-x2021004-fra.htm"
+# The first year we use (the owner's choice): several years before the 2018
+# US steel and aluminum tariffs, and before the 2017 and 2022 HS revisions.
+CIMT_FIRST_YEAR = 2012
+
+# The two flows. Imports are coded at 10 digits (the first 8 are the Customs
+# Tariff item); domestic exports (goods made in Canada) at 8 digits, in the
+# Canadian Export Classification, a different system with its own names.
+IMPORTS = "imports"
+DOMESTIC_EXPORTS = "domestic_exports"
+
+
+@dataclass(frozen=True)
+class CimtFlow:
+    """What differs between the import and export files.
+
+    flow         IMPORTS or DOMESTIC_EXPORTS.
+    file_part    The flow's part of the zip's name: CIMT-CICM_<file_part>_<year>.zip
+    trade_file   The start of the trade file's name inside the zip, e.g. "ODPFN014".
+    code_digits  How many digits its codes have: 10 for imports, 8 for exports.
+    name_files   The code-name files inside the zip, by code length.
+    """
+
+    flow: str
+    file_part: str
+    trade_file: str
+    code_digits: int
+    name_files: tuple[tuple[int, str], ...]
+
+
+CIMT_FLOWS: tuple[CimtFlow, ...] = (
+    CimtFlow(IMPORTS, "Imp", "ODPFN014", 10, ((6, "ODPF_3_HS6MDesc"), (10, "ODPF_1_HS10Desc"))),
+    CimtFlow(
+        DOMESTIC_EXPORTS, "Dom_Exp", "ODPFN016", 8, ((6, "ODPF_4_HS6XDesc"), (8, "ODPF_2_HS8Desc"))
+    ),
+)
+
+
+def cimt_file(flow: CimtFlow, year: int) -> PublishedFile:
+    """One year's CIMT file for one flow, e.g. cimt_imports_2019."""
+    label = "imports" if flow.flow == IMPORTS else "domestic exports"
+    return PublishedFile(
+        name=f"cimt_{flow.flow}_{year}",
+        source=CIMT_SOURCE,
+        publisher=CIMT_PUBLISHER,
+        purpose=f"Canada's {label} in {year}, every month, by HS code, country and province",
+        title_en=f"Canadian International Merchandise Trade by HS, {label}, {year}",
+        title_fr=f"Commerce international de marchandises du Canada par SH, {year}",
+        url=f"{CIMT_URL}/CIMT-CICM_{flow.file_part}_{year}.zip",
+        listing_url=CIMT_PAGE,
+        listing_url_fr=CIMT_PAGE_FR,
+        licence=OPEN_GOVERNMENT_LICENCE,
+        licence_url=OPEN_GOVERNMENT_LICENCE_URL,
+        language=ENGLISH_AND_FRENCH,
+    )
+
+
+def cimt_files(last_year: int | None = None) -> tuple[PublishedFile, ...]:
+    """Every CIMT file, from CIMT_FIRST_YEAR to last_year (this year by default).
+
+    The current year's file appears a few months into the year; until then the
+    extractor reports it as not published yet.
+    """
+    last_year = last_year or date.today().year
+    return tuple(
+        cimt_file(flow, year)
+        for flow in CIMT_FLOWS
+        for year in range(CIMT_FIRST_YEAR, last_year + 1)
+    )
+
+
+def cimt_flow_of(source_file: PublishedFile) -> tuple[CimtFlow, int]:
+    """The flow and year of a CIMT file, from its name."""
+    for flow in CIMT_FLOWS:
+        prefix = f"cimt_{flow.flow}_"
+        if source_file.name.startswith(prefix):
+            return flow, int(source_file.name.removeprefix(prefix))
+    raise ValueError(f"{source_file.name} is not a CIMT file")
+
+
+# Product groups the code-continuity table reports on, by HS chapter (the
+# first two digits). "all" covers every product.
+ALL_PRODUCTS = "all"
+PRODUCT_GROUPS: dict[str, tuple[str, ...]] = {
+    ALL_PRODUCTS: (),
+    "steel_aluminum": ("72", "73", "76"),
+    "wood": ("44",),
+}

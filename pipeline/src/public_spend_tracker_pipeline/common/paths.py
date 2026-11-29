@@ -49,6 +49,12 @@ LOGS = "logs"
 LIBRARY = "library"
 LIBRARY_FILE_NAME = "library.duckdb"
 
+# Not a stage: data for the owner's research (see settings, "Research data").
+# A data folder of its own, with the same raw/staged/model/serving folders
+# inside, and its own database. Never synced.
+RESEARCH = "research"
+RESEARCH_DATABASE_FILE_NAME = "research.duckdb"
+
 # While a build runs, its staged files are written to a temporary work folder
 # with this name start, and moved into place only if the whole build passes.
 BUILD_WORK_FOLDER_PREFIX = ".building-"
@@ -203,6 +209,11 @@ def new_build_id(now: datetime | None = None) -> str:
 def library_file(data_root: Path = DATA_ROOT) -> Path:
     """The private news library: data/library/library.duckdb"""
     return data_root / LIBRARY / LIBRARY_FILE_NAME
+
+
+def research_root(data_root: Path = DATA_ROOT) -> Path:
+    """The research data folder, laid out like data/ itself: data/research"""
+    return data_root / RESEARCH
 
 
 def _labelled(label: str, value: str) -> str:
