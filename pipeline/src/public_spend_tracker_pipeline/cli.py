@@ -9,6 +9,8 @@
     pst export    write a build's figures as JSON for the site (web/data/)
     pst sync      copy new files between data/ and the Cloud Storage bucket
     pst diff      what changed between a build and the approved build
+    pst lineage   a page tracing a build from its downloads to the site, with every check
+                  and the code of every step
     pst backfill-news  download every news page not held yet (hours the first time;
                   safe to stop and run again)
     pst library   make the private news library on this laptop (never synced)
@@ -28,6 +30,8 @@ export takes --build (which build; the approved one by default) and --out
 (where to write; web/data/ by default).
 diff takes an optional build ID (the newest complete build by default) and
 --against (the build to compare with; the approved one by default).
+lineage takes an optional build ID (the newest complete build by default) and
+--out (where to save the page; the build's folder by default).
 sync takes pull or push, plus --with-approval (push the approval too),
 --dry-run (list what would be copied) and --bucket (another bucket).
 
@@ -71,6 +75,7 @@ from public_spend_tracker_pipeline.library import SEARCH_RESULTS, run_make_libra
 from public_spend_tracker_pipeline.release.approve import approve_build, approved_build
 from public_spend_tracker_pipeline.release.diff import checks_passed, diff_builds
 from public_spend_tracker_pipeline.release.export import export_site
+from public_spend_tracker_pipeline.release.lineage import write_lineage
 from public_spend_tracker_pipeline.transform.model_sources import table_number
 
 # How many builds "pst status" lists, newest first.
@@ -157,6 +162,11 @@ def sync(
 def diff(data_root: Path, build: str | None = None, against: str | None = None) -> int:
     """What changed between a build and the approved build."""
     return diff_builds(data_root, build, against)
+
+
+def lineage(data_root: Path, build: str | None = None, out: Path | None = None) -> int:
+    """A page tracing a build from its downloads to the site: every step, check and its code."""
+    return write_lineage(data_root, build, out)
 
 
 def backfill_news(data_root: Path) -> int:
@@ -307,6 +317,21 @@ def _add_diff_options(subcommand: argparse.ArgumentParser) -> None:
     )
 
 
+def _add_lineage_options(subcommand: argparse.ArgumentParser) -> None:
+    """The options only "pst lineage" takes."""
+    subcommand.add_argument(
+        "build",
+        nargs="?",
+        metavar="BUILD_ID",
+        help="the build to trace (default: the newest complete build)",
+    )
+    subcommand.add_argument(
+        "--out",
+        type=Path,
+        help="where to save the page (default: lineage.html in the build's folder)",
+    )
+
+
 def _add_sync_options(subcommand: argparse.ArgumentParser) -> None:
     """The options only "pst sync" takes."""
     subcommand.add_argument(
@@ -333,7 +358,8 @@ def _add_sync_options(subcommand: argparse.ArgumentParser) -> None:
 
 # Every subcommand, in the order "pst --help" lists them.
 SUBCOMMANDS = (
-    extract, build, update, status, diff, approve, export, sync, backfill_news, library, search,
+    extract, build, update, status, diff, lineage, approve, export, sync, backfill_news, library,
+    search,
 )  # fmt: skip
 
 # Subcommands with options of their own, and the function that adds them.
@@ -341,6 +367,7 @@ SUBCOMMAND_OPTIONS = {
     extract: _add_news_option,
     update: _add_news_option,
     diff: _add_diff_options,
+    lineage: _add_lineage_options,
     approve: _add_approve_options,
     export: _add_export_options,
     sync: _add_sync_options,

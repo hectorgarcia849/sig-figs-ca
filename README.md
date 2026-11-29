@@ -34,6 +34,7 @@ just status         # or: uv run pst status     what is downloaded and built
 just extract        # or: uv run pst extract    download only
 just build          # or: uv run pst build      build only
 just diff           # or: uv run pst diff       what changed since the approved build
+just lineage        # or: uv run pst lineage    trace the newest build from downloads to the site
 just approve        # or: uv run pst approve    approve the newest build for the public site
 just export         # or: uv run pst export     write the approved build's data to web/data/
 just sync-pull      # or: uv run pst sync pull  bring the bucket's new files into data/
@@ -63,6 +64,19 @@ as `changes-vs-<approved build>.md`, with every change, one line per changed
 value, in `changes-vs-<approved build>/<dataset>.csv` (one file per dataset
 that changed). Compare any two builds with
 `pst diff <build> --against <other build>`.
+
+To review how a build was made, `lineage` writes one page, `lineage.html` in
+the build's folder (open it in a browser; it needs no internet). It draws the
+build as a graph: downloads, staged datasets, model datasets in the order they
+are built, the serving database and the site's files. Click a box to light up
+everything it comes from and everything made from it, and to see its details:
+the download addresses and fingerprints, rows, every check and its result, the
+layout, and the code that made it. The code is taken from the git commit the
+build recorded, and `schema/serving.sql` is compared with the fingerprint the
+build saved. The page also notes datasets in the code that the build does not
+have yet, and datasets that declare no inputs (their rows come from the code,
+or from downloads they read themselves). Trace another build with
+`pst lineage <build>`, or save the page elsewhere with `--out <file>`.
 
 A build is only a candidate until it is approved: `approve` records the
 newest complete build (or the one given, e.g. `pst approve <id>` to roll back)

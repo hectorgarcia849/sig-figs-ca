@@ -48,6 +48,10 @@ status:
 diff *build:
     uv run pst diff {{build}}
 
+# A page tracing a build from its downloads to the site, with every check and the code of each step
+lineage *options:
+    uv run pst lineage {{options}}
+
 # Approve a build for the public site: the newest complete one, or the one given
 approve *build:
     uv run pst approve {{build}}
