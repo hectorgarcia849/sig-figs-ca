@@ -110,7 +110,8 @@ Data for the owner's own research, never part of the site, has its own two
 commands and its own folder, `data/research/` (laid out like `data/`):
 
 ```bash
-uv run pst research-extract     # download Statistics Canada's yearly trade files that changed
+uv run pst research-extract     # download what is new in every research source
+uv run pst research-extract --only federal_register   # or only some sources
 uv run pst research-build       # build data/research/serving/build=<id>/research.duckdb
 uv run pst lineage --research   # trace the newest research build, like a site build
 ```
@@ -120,6 +121,22 @@ files from 2012: imports (10-digit HS codes) and domestic exports (8-digit
 codes), every month, by country, province and US state. Each year's zip is a
 published file of its own; the extractor first compares the server's size and
 date with the stored release, so unchanged years are not downloaded again.
+
+It also holds the official trade documents behind US tariffs on Canadian goods
+and Canada's counter-tariffs, from 2018:
+
+| Source | What is downloaded |
+|---|---|
+| `federal_register` | every document of the US trade agencies (USTR, CBP, ITA, ITC, BIS, Foreign-Trade Zones Board) and every presidential document: each month's list and each document's XML |
+| `canada_gazette` | every issue of Parts I and II: yearly indexes, tables of contents, and every page they link to |
+| `usitc_hts` | Chapter 99 of every US tariff schedule release (PDF), stored under the date it took effect |
+| `cbp_csms` | CBP's three lists of Canadian energy products at the 10% IEEPA rate |
+| `usitc_tariff_database` | not downloaded: the owner downloads USITC's yearly tariff database by hand (see below) |
+
+The Federal Register and the Gazette are saved in batches (like news), so an
+interrupted download can simply be run again. The first download takes a few
+hours. Reading the tariff schedule PDFs needs macOS (PDFKit); their text is
+kept in `data/research/cache/`, so each PDF is read only once.
 
 The research build is checked like the site's and writes a build manifest,
 but it never touches the site's builds, approval, export or API, and
@@ -131,6 +148,63 @@ run does not need it). Its model tables:
 | `imports_monthly`, `domestic_exports_monthly` | month × code × country × province × US state (value, quantity, unit) |
 | `import_codes_monthly`, `domestic_export_codes_monthly` | month × code that existed, with its names that month |
 | `code_continuity` | flow × code length × product group × year × comparison: share of the year's value in codes also traded the year before, or in 2012 |
+| `hts_list_codes` | tariff schedule release × Chapter 99 list (e.g. a Section 232 or 338 list) × code |
+| `cbp_energy_codes` | CBP energy list × code, with CBP's commodity group |
+| `federal_register_documents` | Federal Register document: number, date, type, title, agencies, citation, links |
+| `gazette_instruments` | Canada Gazette Part II regulation or instrument (SOR/SI): title, act, dates, page |
+| `gazette_schedule_items` | tariff item in a schedule of a Customs Tariff order (e.g. a surtax order) |
+| `tariff_measures` | US tariff on Canadian goods, or Canadian surtax on US goods: act, authority, dates |
+| `tariff_measure_documents` | document behind a measure (proclamation, notice, order, CBP bulletin), whether it is downloaded |
+| `tariff_product_spells` | measure × product list × code × period: rate, the act, from and to dates, the documents that added and removed it |
+| `tariff_base_rates` | year × 8-digit HTS line × version: the normal (MFN) and USMCA rates under the Chapter 99 duties |
+| `tariff_database_citations` | year of the USITC tariff database: when it was downloaded, and how to cite it |
+
+The tariff tables come from a reviewed list of measures,
+`common/tariff_measures.py`: each measure's act, dates, rates and documents,
+and where its products are listed (a Chapter 99 list, a Gazette schedule, a
+CBP list, or codes written out). The products themselves are read from the
+downloads, and the build checks that every list in the registry has products
+and every document is downloaded. Two things are left out: effective rates
+(what was actually paid, after exemptions and quotas), and the USMCA
+exemption, which applies shipment by shipment, not by code.
+
+### USITC tariff database (downloaded by hand)
+
+`tariff_base_rates` comes from USITC's annual tariff database, one file a
+year from 2012. usitc.gov refuses downloads by programs, so:
+
+1. Download each year's zip from <https://dataweb.usitc.gov/tariff/annual>.
+2. Unzip it into `data/research/manual/usitc_tariff_database/`, one folder
+   per year, keeping its name (`tariff_data_2026/`). Only the `.txt` file is
+   used.
+3. Store it, giving the day you downloaded it:
+
+```bash
+uv run pst research-extract --only usitc_tariff_database --accessed 2026-11-28
+```
+
+Without `--accessed` the day the command runs is used. Each year is stored
+as a release dated the day it was downloaded, with USITC's date on the file
+and the citation in its manifest. A file that has not changed is left alone,
+and a revised one becomes a new release (the old one is kept; the build uses
+the newest).
+
+Every `research-extract` run ends with a REMINDER when it is time to
+download again: when the newest download is more than a month old, and from
+June on, for any of the previous three years not downloaded since June 1
+(USITC may revise them then).
+
+USITC's numbers are not always exact: in 2016–2020 and 2022–2023 most
+percentage rates are cut to two decimals (3.4% stored as 0.03). Use
+`mfn_ad_valorem_pct`, read from the rate's legal wording (`mfn_text_rate`),
+rather than `mfn_ad_val_rate`. It is empty for rates in cents per kilo and
+other non-percentage rates. Cite the data as USITC asks, with the download
+date from `tariff_database_citations`:
+
+> Source: U.S. International Trade Commission's Tariff Database, accessed via
+> DataWeb (https://dataweb.usitc.gov/) on November 28, 2026. For official
+> tariff information, however, please refer to the U.S. Harmonized Tariff
+> Schedule (HTS) available at https://hts.usitc.gov/.
 
 Import and export 8-digit codes are different classifications, and Statistics
 Canada names import codes only at 6 and 10 digits. Open the database

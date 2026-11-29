@@ -743,3 +743,285 @@ PRODUCT_GROUPS: dict[str, tuple[str, ...]] = {
     "steel_aluminum": ("72", "73", "76"),
     "wood": ("44",),
 }
+
+
+# --- Research data: trade documents -------------------------------------------
+#
+# The official documents behind US tariffs on Canadian goods and Canada's
+# counter-tariffs, for the owner's research (see "Research data" above): the
+# Federal Register, the Canada Gazette, the US tariff schedule's Chapter 99 and
+# CBP's lists of Canadian energy products. Downloaded by "pst research-extract"
+# into data/research/raw/, never into the site's data.
+
+# The first day we collect documents from: the 2018 US steel and aluminum
+# tariffs were the first measures of the dispute (owner's choice).
+TRADE_DOCUMENTS_START = date(2018, 1, 1)
+
+# US government works are in the public domain (17 U.S.C. 105).
+US_PUBLIC_DOMAIN = "US government work: public domain (17 U.S.C. 105)"
+US_PUBLIC_DOMAIN_URL = "https://www.copyright.gov/title17/92chap1.html#105"
+
+# The Federal Register's public API. Free, no key needed.
+FEDERAL_REGISTER_SOURCE = "federal_register"
+FEDERAL_REGISTER_TABLE = "documents"
+FEDERAL_REGISTER_API_URL = "https://www.federalregister.gov/api/v1/documents.json"
+FEDERAL_REGISTER_HOME = "https://www.federalregister.gov"
+
+# Which documents: everything published by these agencies (their names as the
+# API's "agencies" condition takes them), plus every presidential document
+# (executive orders, proclamations, memoranda), since most tariff actions are
+# proclamations. About 2,000 documents a year.
+FEDERAL_REGISTER_TRADE_AGENCIES: tuple[str, ...] = (
+    "trade-representative-office-of-united-states",
+    "u-s-customs-and-border-protection",
+    "international-trade-administration",
+    "international-trade-commission",
+    "industry-and-security-bureau",
+    "foreign-trade-zones-board",
+)
+
+# The details we ask the API for about each document.
+FEDERAL_REGISTER_FIELDS: tuple[str, ...] = (
+    "document_number", "title", "type", "subtype", "abstract", "action", "agencies",
+    "publication_date", "effective_on", "comments_close_on", "signing_date", "docket_ids",
+    "regulation_id_numbers", "cfr_references", "executive_order_number", "proclamation_number",
+    "presidential_document_number", "citation", "start_page", "end_page", "significant",
+    "html_url", "pdf_url", "full_text_xml_url", "correction_of", "corrections",
+)  # fmt: skip
+
+# The API returns at most this many documents per page of results.
+FEDERAL_REGISTER_PAGE_SIZE = 1000
+
+# A month's list is asked for again on every run until the month is this many
+# days old, to pick up documents added late (and corrected details).
+FEDERAL_REGISTER_RELIST_DAYS = 62
+
+# Pause between two document downloads, to keep our load light (our choice;
+# the API states no limit).
+FEDERAL_REGISTER_WAIT_SECONDS = 0.2
+
+# The Canada Gazette: no API, so its yearly index pages, each issue's table of
+# contents, and every page the contents link to are downloaded. Every item in
+# Parts I and II is kept (not just trade), so new topics need no new download.
+CANADA_GAZETTE_SOURCE = "canada_gazette"
+CANADA_GAZETTE_TABLE = "issues"
+CANADA_GAZETTE_HOME = "https://gazette.gc.ca"
+CANADA_GAZETTE_YEAR_INDEX = "https://gazette.gc.ca/rp-pr/p{part}/{year}/index-eng.html"
+CANADA_GAZETTE_PARTS: tuple[int, ...] = (1, 2)
+
+# Pause between two Gazette pages (the same as the old govt_policy collector).
+CANADA_GAZETTE_WAIT_SECONDS = 0.5
+
+# How many times a document or page that could not be saved is tried, in
+# separate runs, before we stop asking for it (Federal Register and Gazette).
+TRADE_DOCUMENT_ATTEMPTS = 3
+
+# The US tariff schedule (HTSUS), from the US International Trade Commission.
+# Each release's Chapter 99 (the temporary duties: Section 232, 301, 338,
+# IEEPA...) is kept as the PDF it is published as; there is no XML. A release
+# is stored under the date it took effect (its "start date"), e.g.
+# data/research/raw/source=usitc_hts/table=chapter_99/release=2026-11-10/.
+USITC_HTS_SOURCE = "usitc_hts"
+USITC_HTS_TABLE = "chapter_99"
+USITC_HTS_RELEASES_URL = "https://hts.usitc.gov/reststop/releaseList"
+USITC_HTS_FILE_URL = "https://hts.usitc.gov/reststop/file?release={release}&filename=Chapter%2099"
+USITC_HTS_HOME = "https://hts.usitc.gov"
+
+# Every PDF starts with these bytes.
+PDF_SIGNATURE = b"%PDF"
+
+# USITC's list of HTS releases, kept as a published file: it is how the
+# extractor knows which releases exist, and their names and dates.
+USITC_HTS_RELEASE_LIST = PublishedFile(
+    name="release_list",
+    source=USITC_HTS_SOURCE,
+    publisher="US International Trade Commission",
+    purpose="Which releases of the US tariff schedule exist, with their dates",
+    title_en="Harmonized Tariff Schedule of the United States: list of releases",
+    title_fr="Harmonized Tariff Schedule of the United States: list of releases",
+    url=USITC_HTS_RELEASES_URL,
+    listing_url=USITC_HTS_HOME,
+    listing_url_fr=USITC_HTS_HOME,
+    licence=US_PUBLIC_DOMAIN,
+    licence_url=US_PUBLIC_DOMAIN_URL,
+    language=ENGLISH,
+)
+
+# CBP's lists of energy and energy resources of Canada that paid the 10% IEEPA
+# rate instead of 25-35% (heading 9903.01.13), each attached to a CSMS bulletin.
+# Each list fully replaced the one before.
+CBP_SOURCE = "cbp_csms"
+CBP_PUBLISHER = "US Customs and Border Protection"
+
+
+def _cbp_energy_list(name: str, csms: str, issued: str, bulletin: str, url: str) -> PublishedFile:
+    """One of CBP's energy lists, as a published file."""
+    return PublishedFile(
+        name=name,
+        source=CBP_SOURCE,
+        publisher=CBP_PUBLISHER,
+        purpose=f"Canadian energy products at the 10% IEEPA rate, CSMS #{csms} ({issued})",
+        title_en=f"Energy and Energy Resources from Canada, CSMS #{csms} attachment ({issued})",
+        title_fr=f"Energy and Energy Resources from Canada, CSMS #{csms} attachment ({issued})",
+        url=url,
+        listing_url=bulletin,
+        listing_url_fr=bulletin,
+        licence=US_PUBLIC_DOMAIN,
+        licence_url=US_PUBLIC_DOMAIN_URL,
+        language=ENGLISH,
+    )
+
+
+_CBP_ATTACHMENTS = "https://content.govdelivery.com/attachments/USDHSCBP/2025"
+CBP_ENERGY_LISTS: tuple[PublishedFile, ...] = (
+    _cbp_energy_list(
+        "ieepa_canada_energy_2025_03_19", "64472173", "2025-03-19",
+        "https://content.govdelivery.com/bulletins/gd/USDHSCBP-3d7c46d",
+        f"{_CBP_ATTACHMENTS}/03/19/file_attachments/3202125/"
+        "Attachment_IEEPA%20Canada%20Energy%20and%20Energy%20Resources.xlsx",
+    ),
+    _cbp_energy_list(
+        "ieepa_canada_energy_2025_03_24", "64514918", "2025-03-24",
+        "https://content.govdelivery.com/bulletins/gd/USDHSCBP-3d86b66",
+        f"{_CBP_ATTACHMENTS}/03/24/file_attachments/3205963/"
+        "Attachment_IEEPA%20Canada%20Energy%20and%20Energy%20Resources%2003.21.2025.xlsx",
+    ),
+    _cbp_energy_list(
+        "ieepa_canada_energy_2025_05_15", "65054354", "2025-05-15",
+        "https://content.govdelivery.com/bulletins/gd/USDHSCBP-3e0a692",
+        f"{_CBP_ATTACHMENTS}/05/15/file_attachments/3263013/"
+        "Attachment_IEEPA%20CA%20Energy%20051425.xlsx",
+    ),
+)  # fmt: skip
+
+
+@dataclass(frozen=True)
+class DocumentSource:
+    """A source of many documents, downloaded in batches (Federal Register, Canada Gazette).
+
+    Like a news source, it has no releases: the build reads every batch, and the
+    build manifest records its newest batch.
+
+    name       Our short name (the source's folder name), e.g. "federal_register".
+    table      The table folder its batches are in, e.g. "documents".
+    publisher  The publisher's name.
+    purpose    Plain-English reason we use it.
+    title_en   What it is called.
+    home_url   Its home page.
+    licence    The terms it is published under, and where they are written down.
+    licence_url
+    """
+
+    name: str
+    table: str
+    publisher: str
+    purpose: str
+    title_en: str
+    home_url: str
+    licence: str
+    licence_url: str
+
+
+FEDERAL_REGISTER_DOCUMENTS = DocumentSource(
+    name=FEDERAL_REGISTER_SOURCE,
+    table=FEDERAL_REGISTER_TABLE,
+    publisher="Office of the Federal Register (US National Archives)",
+    purpose="US trade agencies' documents and presidential documents, for tariff research",
+    title_en="Federal Register: trade agencies and presidential documents",
+    home_url=FEDERAL_REGISTER_HOME,
+    licence=US_PUBLIC_DOMAIN,
+    licence_url=US_PUBLIC_DOMAIN_URL,
+)
+CANADA_GAZETTE_ISSUES = DocumentSource(
+    name=CANADA_GAZETTE_SOURCE,
+    table=CANADA_GAZETTE_TABLE,
+    publisher="Canada Gazette, Public Services and Procurement Canada",
+    purpose="Every notice, regulation and order in Parts I and II, for tariff research",
+    title_en="Canada Gazette, Parts I and II",
+    home_url=CANADA_GAZETTE_HOME,
+    licence=CANADA_CA_TERMS,
+    licence_url=CANADA_CA_TERMS_URL,
+)
+
+# Chapter 99 of each US tariff schedule release, as the build manifest cites it
+# (extract/usitc_hts.py stores one release folder per HTS release).
+USITC_HTS_CHAPTER_99 = PublishedFile(
+    name=USITC_HTS_TABLE,
+    source=USITC_HTS_SOURCE,
+    publisher="US International Trade Commission",
+    purpose="The US tariff schedule's temporary duties and the products they cover",
+    title_en="Harmonized Tariff Schedule of the United States, Chapter 99",
+    title_fr="Harmonized Tariff Schedule of the United States, Chapter 99",
+    url=USITC_HTS_FILE_URL,
+    listing_url=USITC_HTS_HOME,
+    listing_url_fr=USITC_HTS_HOME,
+    licence=US_PUBLIC_DOMAIN,
+    licence_url=US_PUBLIC_DOMAIN_URL,
+    language=ENGLISH,
+)
+
+# The text of each Chapter 99 PDF is kept in the research cache, named by the
+# PDF's fingerprint, so a build reads each PDF only once (macOS PDFKit is used
+# to read them, see transform/hts_text.py). A changed PDF has a new
+# fingerprint, so the cache can never be out of date.
+HTS_TEXT_CACHE = "hts_chapter_99_text"
+
+# --- Research data: USITC tariff database (downloaded by hand) --------------------
+#
+# USITC's annual tariff database: one file per year with every 8-digit HTS
+# line's normal (MFN) and trade-agreement rates (USMCA included), and the
+# dates each version applied. It holds the base rates that the Chapter 99
+# duties come on top of (see transform/model_tariffs.py), back to 1997.
+#
+# usitc.gov refuses downloads by programs ("Access Denied"), so the owner
+# downloads each year's zip from USITC_TARIFF_DATABASE_PAGE and unzips it
+# into data/research/manual/usitc_tariff_database/, one folder per year
+# (e.g. tariff_data_2026/). "pst research-extract" then stores each year's
+# text file as a release, dated the day it was downloaded (when the file
+# appeared on disk), only if its contents changed. USITC revises the
+# previous three years each June, so in July those years should be
+# downloaded again; research-extract reminds the owner (see below).
+USITC_TARIFF_DATABASE_SOURCE = "usitc_tariff_database"
+USITC_TARIFF_DATABASE_PAGE = "https://dataweb.usitc.gov/tariff/annual"
+USITC_TARIFF_DATABASE_FIRST_YEAR = 2012  # the same first year as the CIMT trade files
+
+# How USITC asks to be cited; {accessed} is the day the file was downloaded,
+# e.g. "November 28, 2026".
+USITC_TARIFF_DATABASE_CITATION = (
+    "Source: U.S. International Trade Commission's Tariff Database, accessed via DataWeb "
+    "(https://dataweb.usitc.gov/) on {accessed}. For official tariff information, however, "
+    "please refer to the U.S. Harmonized Tariff Schedule (HTS) available at "
+    "https://hts.usitc.gov/."
+)
+
+# research-extract reminds the owner to download a new file when the newest
+# one is older than this, and, from this month on, to download the previous
+# years again if their newest copy is older than this year's revision.
+TARIFF_DATABASE_STALE_DAYS = 31
+TARIFF_DATABASE_REVISION_MONTH = 6  # USITC revises the previous three years every June
+TARIFF_DATABASE_REVISED_YEARS = 3
+
+
+def usitc_tariff_database_file(year: int) -> PublishedFile:
+    """One year's USITC tariff database file, as the build manifest cites it."""
+    return PublishedFile(
+        name=f"tariff_database_{year}",
+        source=USITC_TARIFF_DATABASE_SOURCE,
+        publisher="US International Trade Commission",
+        purpose=f"Normal (MFN) and trade-agreement tariff rates by 8-digit HTS code, {year}",
+        title_en=f"USITC Tariff Database, {year}",
+        title_fr=f"USITC Tariff Database, {year}",
+        url=USITC_TARIFF_DATABASE_PAGE,
+        listing_url=USITC_TARIFF_DATABASE_PAGE,
+        listing_url_fr=USITC_TARIFF_DATABASE_PAGE,
+        licence=US_PUBLIC_DOMAIN,
+        licence_url=US_PUBLIC_DOMAIN_URL,
+        language=ENGLISH,
+    )
+
+
+# The research sources "pst research-extract --only" can pick from.
+RESEARCH_SOURCES: tuple[str, ...] = (
+    CIMT_SOURCE, FEDERAL_REGISTER_SOURCE, CANADA_GAZETTE_SOURCE, USITC_HTS_SOURCE, CBP_SOURCE,
+    USITC_TARIFF_DATABASE_SOURCE,
+)  # fmt: skip

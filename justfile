@@ -48,7 +48,8 @@ status:
 diff *build:
     uv run pst diff {{build}}
 
-# Download Statistics Canada's yearly trade files (CIMT) that changed, for research
+# Download what is new in every research source: StatCan trade files (CIMT) and trade documents,
+# and store USITC tariff database files unzipped into data/research/manual/ (see README)
 research-extract:
     uv run pst research-extract
 

@@ -2,7 +2,7 @@
 
 Run it from the repository root with:
 
-    uv run pst research-extract
+    uv run pst research-extract --only statcan_cimt
 
 Each year's import and domestic-export zip (settings.cimt_files) is a
 published file: it is downloaded and stored as a new release only when its
@@ -33,11 +33,8 @@ from pathlib import Path
 
 import httpx
 
-from public_spend_tracker_pipeline.common.http_client import open_client
-from public_spend_tracker_pipeline.common.logs import start_logging, stop_logging
 from public_spend_tracker_pipeline.common.paths import (
     MANIFEST_FILE_NAME,
-    new_build_id,
     raw_release_folder,
     research_root,
 )
@@ -54,8 +51,6 @@ log = logging.getLogger(__name__)
 
 CONTENT_LENGTH_HEADER = "Content-Length"
 NOT_FOUND = 404
-SUCCESS = 0
-FAILURE = 1
 
 
 def _label(source_file: PublishedFile) -> str:
@@ -129,18 +124,3 @@ def extract_all(
             log.info(result.describe())
         results.append(result)
     return results
-
-
-def run_research_extract(data_root: Path = DATA_ROOT) -> int:
-    """Download every changed CIMT file into the research folder. Returns 1 if any failed."""
-    log_path = start_logging("research-extract", new_build_id(), data_root)
-    try:
-        with open_client() as client:
-            results = extract_all(client, root=research_root(data_root))
-        failed = [result for result in results if result.status == "failed"]
-        if failed:
-            log.error(f"{len(failed)} of {len(results)} downloads failed. Log: {log_path}")
-            return FAILURE
-        return SUCCESS
-    finally:
-        stop_logging()

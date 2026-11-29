@@ -81,6 +81,7 @@ from public_spend_tracker_pipeline.common.settings import (
     PUBLISHED_FILES,
     REPOSITORY_ROOT,
     STATCAN_TABLES,
+    DocumentSource,
     NewsSource,
     PublishedFile,
     StatCanTable,
@@ -136,7 +137,7 @@ PublishedReleases = dict[PublishedFile, list[Path]]
 # Each news source, and the folders of its download batches, oldest first.
 NewsBatches = dict[NewsSource, list[Path]]
 # A source and the folder of the release or batch a build used.
-UsedSource = tuple[StatCanTable | PublishedFile | NewsSource, Path]
+UsedSource = tuple[StatCanTable | PublishedFile | NewsSource | DocumentSource, Path]
 
 
 class BuildError(Exception):
@@ -598,7 +599,9 @@ def _serving_entry(build: Build, serving: Serving | None) -> dict | None:
     }
 
 
-def _source_entry(table: StatCanTable | PublishedFile | NewsSource, release_folder: Path) -> dict:
+def _source_entry(
+    table: StatCanTable | PublishedFile | NewsSource | DocumentSource, release_folder: Path
+) -> dict:
     """One source table, file or news source in the build manifest, from its download manifest.
 
     For a news source, the release is its newest batch, and the file listed is
@@ -606,16 +609,17 @@ def _source_entry(table: StatCanTable | PublishedFile | NewsSource, release_fold
     """
     manifest_file = release_folder / MANIFEST_FILE_NAME
     download = json.loads(manifest_file.read_text(encoding="utf-8"))
-    if isinstance(table, NewsSource):
+    if isinstance(table, NewsSource | DocumentSource):
+        languages = table.languages if isinstance(table, NewsSource) else ("en",)
         return {
             "source_id": table.name,
-            "table_name": table.name,
+            "table_name": table.name if isinstance(table, NewsSource) else table.table,
             "release": download["batch"],
             "fetched_at": download["fetched_at"],
             "files": [
                 {
                     "name": MANIFEST_FILE_NAME,
-                    "language": ",".join(table.languages),
+                    "language": ",".join(languages),
                     "sha256": file_sha256(manifest_file),
                 }
             ],

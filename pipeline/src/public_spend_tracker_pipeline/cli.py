@@ -14,7 +14,9 @@
     pst backfill-news  download every news page not held yet (hours the first time;
                   safe to stop and run again)
     pst library   make the private news library on this laptop (never synced)
-    pst research-extract  download Statistics Canada's yearly trade files (CIMT) for research
+    pst research-extract  download the research sources: Statistics Canada's yearly trade
+                  files (CIMT) and the trade documents (Federal Register, Canada Gazette,
+                  US tariff schedule, CBP energy lists); safe to stop and run again
     pst research-build    build the research database (research.duckdb) from them
     pst search    find news articles in the library by their words
 
@@ -32,6 +34,9 @@ export takes --build (which build; the approved one by default) and --out
 (where to write; web/data/ by default).
 diff takes an optional build ID (the newest complete build by default) and
 --against (the build to compare with; the approved one by default).
+research-extract takes --only with one or more sources (statcan_cimt, federal_register,
+canada_gazette, usitc_hts, cbp_csms, usitc_tariff_database); every source by default, and
+--accessed (the day hand-downloaded files were downloaded, for the USITC tariff database).
 lineage takes an optional build ID (the newest complete build by default),
 --out (where to save the page; the build's folder by default) and --research
 (trace a research build instead of a site build).
@@ -68,13 +73,14 @@ from public_spend_tracker_pipeline.common.settings import (
     DATA_ROOT,
     NEWS_SOURCES,
     PUBLISHED_FILES,
+    RESEARCH_SOURCES,
     STATCAN_TABLES,
     WEB_DATA_FOLDER,
 )
 from public_spend_tracker_pipeline.common.sync import DIRECTIONS, Direction, sync_data
 from public_spend_tracker_pipeline.extract import statcan
-from public_spend_tracker_pipeline.extract.cimt import run_research_extract
 from public_spend_tracker_pipeline.extract.news import NEWS_TABLE, SAVED
+from public_spend_tracker_pipeline.extract.research import run_research_extract
 from public_spend_tracker_pipeline.extract.run import run_backfill_news, run_extract
 from public_spend_tracker_pipeline.library import SEARCH_RESULTS, run_make_library, run_search
 from public_spend_tracker_pipeline.release.approve import approve_build, approved_build
@@ -176,9 +182,12 @@ def lineage(
     return write_lineage(data_root, build, out, research)
 
 
-def research_extract(data_root: Path) -> int:
-    """Download Statistics Canada's yearly trade files (CIMT) for the research build."""
-    return run_research_extract(data_root)
+def research_extract(
+    data_root: Path, only: list[str] | None = None, accessed: str | None = None
+) -> int:
+    """Download the research sources: StatCan trade files and the trade documents."""
+    day = datetime.strptime(accessed, "%Y-%m-%d").date() if accessed else None
+    return run_research_extract(data_root, only=only, accessed=day)
 
 
 def research_build(data_root: Path) -> int:
@@ -354,6 +363,23 @@ def _add_lineage_options(subcommand: argparse.ArgumentParser) -> None:
     )
 
 
+def _add_research_extract_options(subcommand: argparse.ArgumentParser) -> None:
+    """The options only "pst research-extract" takes."""
+    subcommand.add_argument(
+        "--only",
+        nargs="+",
+        choices=RESEARCH_SOURCES,
+        metavar="SOURCE",
+        help=f"download only these sources (default: all of {', '.join(RESEARCH_SOURCES)})",
+    )
+    subcommand.add_argument(
+        "--accessed",
+        metavar="YYYY-MM-DD",
+        help="the day the hand-downloaded files (USITC tariff database) were downloaded "
+        "(default: today)",
+    )
+
+
 def _add_sync_options(subcommand: argparse.ArgumentParser) -> None:
     """The options only "pst sync" takes."""
     subcommand.add_argument(
@@ -394,6 +420,7 @@ SUBCOMMAND_OPTIONS = {
     export: _add_export_options,
     sync: _add_sync_options,
     search: _add_search_options,
+    research_extract: _add_research_extract_options,
 }
 
 # Options every subcommand shares, which are not passed on as subcommand options.

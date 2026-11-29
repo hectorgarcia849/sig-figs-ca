@@ -19,9 +19,12 @@ module puts a folder path together itself. The layout is the same locally
     │   └── current.json      record of the approved build
     ├── logs/20261114-153000-build.log
     │       one log file per run of a pipeline command
-    └── library/library.duckdb
-            the private news library: article text, searchable. Made on the
-            owner's laptop by "pst library", never synced to the bucket
+    ├── library/library.duckdb
+    │       the private news library: article text, searchable. Made on the
+    │       owner's laptop by "pst library", never synced to the bucket
+    └── research/
+            the owner's research data, laid out like data/ itself, plus
+            cache/ (files slow to make, e.g. the text of PDFs). Never synced
 
 Folders below the top level are named "label=value". DuckDB and other tools
 read that pattern as a column, so a release date or build ID can be read
@@ -54,6 +57,17 @@ LIBRARY_FILE_NAME = "library.duckdb"
 # inside, and its own database. Never synced.
 RESEARCH = "research"
 RESEARCH_DATABASE_FILE_NAME = "research.duckdb"
+
+# Not a stage: files worked out from downloads that are slow to make, kept so
+# a build need not make them again (inside the research folder only). Each is
+# named by the fingerprint of the download it was made from, so it can never
+# be out of date. Safe to delete: the next build makes them again.
+CACHE = "cache"
+
+# Not a stage: files the owner downloads by hand, for sources that refuse
+# downloads by programs (inside the research folder only). An extractor copies
+# them into raw/ as releases, so a file here can be replaced freely.
+MANUAL = "manual"
 
 # While a build runs, its staged files are written to a temporary work folder
 # with this name start, and moved into place only if the whole build passes.
@@ -214,6 +228,23 @@ def library_file(data_root: Path = DATA_ROOT) -> Path:
 def research_root(data_root: Path = DATA_ROOT) -> Path:
     """The research data folder, laid out like data/ itself: data/research"""
     return data_root / RESEARCH
+
+
+def cache_file(kind: str, sha256: str, suffix: str, root: Path) -> Path:
+    """A cached file made from a download, named by the download's fingerprint.
+
+    root is the research folder. For example:
+    data/research/cache/hts_chapter_99_text/3f9a...c2.txt
+    """
+    return root / CACHE / kind / f"{sha256}{suffix}"
+
+
+def manual_folder(source: str, root: Path) -> Path:
+    """Where the owner puts files downloaded by hand for one source (root: the research folder).
+
+    For example: data/research/manual/usitc_tariff_database
+    """
+    return root / MANUAL / source
 
 
 def _labelled(label: str, value: str) -> str:
