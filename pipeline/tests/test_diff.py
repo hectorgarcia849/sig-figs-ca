@@ -24,6 +24,7 @@ from public_spend_tracker_pipeline.common.paths import (
 from public_spend_tracker_pipeline.release.approve import approve
 from public_spend_tracker_pipeline.release.diff import (
     DiffError,
+    build_day,
     compare_builds,
     diff_builds,
     money,
@@ -238,6 +239,45 @@ def test_nothing_to_compare_without_an_approval_or_with_the_approved_build(data_
     assert current_build_file(data_root).is_file()
     assert diff_builds(data_root) == 0
     assert "is the approved build: nothing to compare" in capsys.readouterr().out
+
+
+def add_news(data_root, build_id):
+    """Give a build three news articles, two without a saved page, and the news source."""
+    database = serving_build_folder(build_id, data_root) / DATABASE_FILE_NAME
+    with duckdb.connect(str(database)) as db:
+        db.sql("CREATE TABLE news_items AS " + sql_table(
+            ["link", "published_date", "page_saved"],
+            [("https://www.canada.ca/a.html", date(2026, 11, 25), True),
+             ("https://www.canada.ca/b.html", date(2026, 11, 20), False),  # recent, no page
+             ("https://www.canada.ca/c.html", date(2026, 1, 5), False)],  # old, no page
+        ))  # fmt: skip
+        db.sql(
+            "INSERT INTO sources VALUES "
+            "('canada_news', NULL, 'Government of Canada news', DATE '2026-11-26')"
+        )
+
+
+def test_the_report_counts_news_and_recent_articles_without_a_page(data_root):
+    add_news(data_root, NEW)
+    comparison = compare_builds(NEW, OLD, data_root)
+    assert (comparison.news.articles, comparison.news.newest) == (3, date(2026, 11, 25))
+    assert comparison.news.recent_without_page == 1  # the January one is not recent
+
+    text = report(comparison)
+    assert "3 articles, the newest published 2026-11-25." in text
+    assert "Articles from the last 30 days with no saved page yet: 1 (still" in text
+    assert "| Government of Canada news | (new source) | 2026-11-26 |" in text
+
+
+def test_a_build_without_news_says_so(data_root):
+    assert compare_builds(NEW, OLD, data_root).news is None
+    assert "### News\n\nNo news articles in this build." in report(
+        compare_builds(NEW, OLD, data_root)
+    )
+
+
+def test_build_day():
+    assert build_day("20261130-150012") == date(2026, 11, 30)
 
 
 def test_money_and_years_are_written_plainly():

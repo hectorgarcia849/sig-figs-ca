@@ -23,9 +23,11 @@ overwritten by another (the bucket never overwrites files: see sync.py).
 What the report covers, in order:
 
     Needs attention       rows, columns or datasets that are gone (should never happen)
-    New source releases   which Statistics Canada tables have a new release
+    New source releases   which sources (Statistics Canada tables, news, ...) have a new release
     Changes by dataset    rows added and removed, values revised, other changes
     Years covered         years of spending added
+    News                  how many articles, the newest, and how many recent
+                          articles have no saved page yet
     Headline              total spending by all governments, federal and all provinces
     Revised spending      by government, and the 25 largest revisions
     Other revisions       the largest revisions in every other dataset
@@ -45,6 +47,7 @@ import csv
 import json
 import logging
 from dataclasses import dataclass
+from datetime import date, timedelta
 from pathlib import Path
 
 import duckdb
@@ -57,7 +60,11 @@ from public_spend_tracker_pipeline.common.paths import (
     new_build_id,
     serving_build_folder,
 )
-from public_spend_tracker_pipeline.common.settings import DATA_ROOT
+from public_spend_tracker_pipeline.common.settings import (
+    DATA_ROOT,
+    NEWS_PAGE_ATTEMPTS,
+    NEWS_RECENT_DAYS,
+)
 from public_spend_tracker_pipeline.release.approve import (
     ApprovalError,
     approved_build,
@@ -74,6 +81,7 @@ from public_spend_tracker_pipeline.release.compare import (
     TableChanges,
     compare_tables,
     label_name,
+    table_names,
     tables_without_layout,
 )
 from public_spend_tracker_pipeline.transform.base import Layout, sql_text
@@ -96,6 +104,7 @@ VIEW_NAMES = {
 # The datasets the report has its own sections for.
 SPENDING = "spending"
 CONTEXT = "context"
+NEWS = "news_items"
 
 # A key column with this name holds a fiscal year by its start (2024 means 2024-25).
 FISCAL_YEAR_KEY = "fiscal_year"
@@ -163,10 +172,19 @@ class Total:
 
 @dataclass(frozen=True)
 class SourceRelease:
-    table_number: str
+    table_number: str | None  # only Statistics Canada tables have one
     title: str
-    was: str | None  # None if the table is new
+    was: str | None  # None if the source is new
     now: str
+
+
+@dataclass(frozen=True)
+class NewsSummary:
+    """The news articles in the new build."""
+
+    articles: int
+    newest: date | None  # the day the newest article was published
+    recent_without_page: int  # published in the last NEWS_RECENT_DAYS days, no page saved
 
 
 @dataclass(frozen=True)
@@ -184,6 +202,7 @@ class Comparison:
     totals: list[Total]
     revisions: list[Revision]  # largest change first
     by_government: list[GovernmentRevisions]
+    news: NewsSummary | None  # None if the new build has no news
     old_checks: int
     new_checks: int
 
@@ -233,6 +252,7 @@ def compare_builds(
             totals=_totals(db, names),
             revisions=_revisions(db, names),
             by_government=_by_government(db, names),
+            news=_news(db, new_build),
             old_checks=checks_passed(old_build, data_root),
             new_checks=checks_passed(new_build, data_root),
         )
@@ -269,6 +289,31 @@ def _new_releases(db: duckdb.DuckDBPyConnection) -> list[SourceRelease]:
         SourceRelease(number, title, was and was.isoformat(), now.isoformat())
         for number, title, was, now in rows
     ]
+
+
+def _news(db: duckdb.DuckDBPyConnection, new_build: str) -> NewsSummary | None:
+    """How many articles the new build has, and how many recent ones lack a page.
+
+    "Recent" is counted back from the day the build was made, like the weekly
+    download that fetches those pages.
+    """
+    if NEWS not in table_names(db, NEW):
+        return None
+    recent_since = build_day(new_build) - timedelta(days=NEWS_RECENT_DAYS)
+    articles, newest, recent_without_page = db.execute(
+        f"""
+        SELECT count(*), max(published_date),
+               count(*) FILTER (WHERE NOT page_saved AND published_date >= ?)
+        FROM {NEW}.{NEWS}
+        """,
+        [recent_since],
+    ).fetchall()[0]
+    return NewsSummary(articles, newest, recent_without_page)
+
+
+def build_day(build_id: str) -> date:
+    """The day a build was made, from its ID: "20261130-150012" -> 2026-11-30."""
+    return date(int(build_id[0:4]), int(build_id[4:6]), int(build_id[6:8]))
 
 
 def _years(db: duckdb.DuckDBPyConnection, build: str) -> tuple[int, int]:
@@ -458,10 +503,7 @@ def report(comparison: Comparison) -> str:
     if c.new_releases:
         lines += _table(
             ["Table", f"{before} build used", "New build uses"],
-            [
-                [f"{r.table_number} {r.title}", r.was or "(new table)", r.now]
-                for r in c.new_releases
-            ],
+            [[_source_name(r), r.was or "(new source)", r.now] for r in c.new_releases],
         )
     else:
         lines.append("None: both builds use the same releases.")
@@ -499,6 +541,10 @@ def report(comparison: Comparison) -> str:
         lines.append(f"{new_range}, unchanged ({added}).")
     else:
         lines.append(f"{old_range} -> **{new_range}** ({added}).")
+    lines.append("")
+
+    lines += ["### News", ""]
+    lines += _news_lines(c.news)
     lines.append("")
 
     lines += ["### Headline: total spending", ""]
@@ -573,6 +619,28 @@ def report(comparison: Comparison) -> str:
 
     lines += ["### Checks", "", f"{c.new_checks} checks passed ({earlier}: {c.old_checks})."]
     return "\n".join(lines) + "\n"
+
+
+def _source_name(release: SourceRelease) -> str:
+    """A source's table number (Statistics Canada tables have one) and title."""
+    return " ".join(part for part in (release.table_number, release.title) if part)
+
+
+def _news_lines(news: NewsSummary | None) -> list[str]:
+    """Lines for the News section."""
+    if news is None or not news.articles:
+        return ["No news articles in this build."]
+    lines = [f"{news.articles:,} articles, the newest published {news.newest}."]
+    if news.recent_without_page:
+        lines.append(
+            f"Articles from the last {NEWS_RECENT_DAYS} days with no saved page yet: "
+            f"{news.recent_without_page:,} (still to download, or gone from the site). The weekly "
+            f"download tries each one again, up to {NEWS_PAGE_ATTEMPTS} times in all. Their "
+            "title, date and link are shown either way."
+        )
+    else:
+        lines.append(f"Every article from the last {NEWS_RECENT_DAYS} days has its page saved.")
+    return lines
 
 
 def _attention(c: Comparison, earlier: str) -> list[str]:

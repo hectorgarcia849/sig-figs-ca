@@ -29,9 +29,13 @@ from public_spend_tracker_pipeline.common.settings import (
     NEWS_NOT_ARTICLES_IN_A_ROW,
     NEWS_PAGE_ATTEMPTS,
     NEWS_PAGE_WAIT_SECONDS,
+    NEWS_PAGES_PER_RUN,
+    NEWS_RECENT_DAYS,
     NEWS_RELEASES,
+    NEWS_WEEKLY_COOL_DOWNS,
 )
 from public_spend_tracker_pipeline.extract import news
+from public_spend_tracker_pipeline.extract.files import ExtractResult
 from public_spend_tracker_pipeline.extract.news import (
     FAILED,
     GONE,
@@ -418,3 +422,52 @@ def test_the_run_stops_when_the_site_stays_silent_through_every_cool_down(tmp_pa
     )
     assert pauses == [NEWS_PAGE_WAIT_SECONDS] + [NEWS_COOL_DOWN_SECONDS] * NEWS_COOL_DOWNS
     assert statuses(tmp_path) == {link(3): [SAVED], link(2): [FAILED]}
+
+
+# --- The weekly download -------------------------------------------------------------
+
+
+def published_on(entry_: dict, day: str) -> dict:
+    """An entry published on another day (YYYY-MM-DD), at noon."""
+    return {**entry_, "publishedDate": f"{day}T12:00:00-05:00"}
+
+
+def test_the_weekly_download_only_fetches_recent_articles(tmp_path):
+    old = published_on(entry(1, 1), "2026-09-15")  # 76 days before the run
+    fake = FakeCanada(news_releases(old, entry(2, 25)))
+
+    result, _ = run(fake, tmp_path, FIRST_RUN, recent_days=NEWS_RECENT_DAYS)
+
+    assert fake.page_requests == [link(2)]
+    assert result.message.endswith("0 still to download (and 1 older pages, left to the backfill)")
+    result, _ = run(fake, tmp_path, SECOND_RUN)  # the backfill fetches the old one
+    assert fake.page_requests == [link(2), link(1)]
+
+
+def test_the_weekly_download_gives_up_after_its_cool_downs(tmp_path):
+    fake = FakeCanada(news_releases(entry(1, 20), entry(2, 21)))
+    fake.silent_for = 100
+
+    result, pauses = run(fake, tmp_path, FIRST_RUN, cool_downs=NEWS_WEEKLY_COOL_DOWNS)
+
+    assert result.status == "failed"
+    assert pauses == [NEWS_PAGE_WAIT_SECONDS] + [NEWS_COOL_DOWN_SECONDS] * NEWS_WEEKLY_COOL_DOWNS
+
+
+def test_extract_all_weekly_uses_the_weekly_limits(tmp_path, monkeypatch):
+    asked = []
+
+    def record(*args, **options):
+        asked.append(options)
+        return ExtractResult("canada_news", "already_current")
+
+    monkeypatch.setattr(news, "extract_source", record)
+
+    extract_all(httpx.Client(), data_root=tmp_path, weekly=True)
+    extract_all(httpx.Client(), data_root=tmp_path)
+
+    weekly, backfill = asked
+    assert (weekly["max_pages"], weekly["recent_days"], weekly["cool_downs"]) == (
+        NEWS_PAGES_PER_RUN, NEWS_RECENT_DAYS, NEWS_WEEKLY_COOL_DOWNS
+    )  # fmt: skip
+    assert "max_pages" not in backfill and "recent_days" not in backfill

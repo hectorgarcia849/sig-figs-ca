@@ -15,10 +15,19 @@ access to Google Cloud, so it is safe for changes proposed by anyone.
 Runs on weekdays at 15:00 UTC, on every push to `main` (except changes to
 docs alone), and from the **Run workflow** button.
 
+Monday's scheduled run also downloads the week's news (`pst update --news`),
+so new articles arrive in that day's review. Any run can do the same with the
+**Download news too** box on the Run workflow button. The weekly news download
+only fetches pages of articles from the last 30 days; the older history comes
+from `pst backfill-news`, run on a laptop and pushed with `pst sync push`. If
+Canada.ca stops answering, the run waits one 20-minute cool-down, then builds
+with the news that arrived: the next Monday tries the rest again, and the
+review report's News section says how many recent articles have no page yet.
+
 1. **Preview** (the pipeline robot: can read the data bucket and add files to
    it, never replace or delete them):
    - brings down the bucket, then `pst update` downloads new Statistics Canada
-     releases and builds if anything new arrived;
+     releases (and news, on Mondays) and builds if anything new arrived;
    - decides what to release:
 
      | What happened | Released |

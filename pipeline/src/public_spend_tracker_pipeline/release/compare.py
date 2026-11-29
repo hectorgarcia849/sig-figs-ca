@@ -159,7 +159,7 @@ def tables_without_layout(
     described = {table for table, _ in layouts}
     found = {}
     for build, where in ((NEW, NEW_ONLY), (OLD, OLD_ONLY)):
-        for table in _tables(db, build):
+        for table in table_names(db, build):
             if table not in described:
                 found[table] = IN_BOTH if table in found else where
     return found
@@ -331,7 +331,8 @@ def label_name(key: str) -> str:
 # --- Asking the builds about themselves ----------------------------------------
 
 
-def _tables(db: duckdb.DuckDBPyConnection, build: str) -> list[str]:
+def table_names(db: duckdb.DuckDBPyConnection, build: str) -> list[str]:
+    """The names of a build's tables ("new" or "old"), in order."""
     return [
         table
         for (table,) in db.sql(

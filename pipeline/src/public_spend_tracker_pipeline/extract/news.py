@@ -16,9 +16,10 @@ For each news source (listed in settings.NEWS_SOURCES), a run:
    in later runs, up to settings.NEWS_PAGE_ATTEMPTS times.
    If the site stops answering, the run pauses for a cool-down
    (settings.NEWS_COOL_DOWN_SECONDS) and asks for the same page again; it
-   saves what it has and stops only after settings.NEWS_COOL_DOWNS pauses in a
-   row bring no answer. It also stops when several pages in a row arrive as
-   something other than an article, such as a maintenance page.
+   saves what it has and stops only after a few pauses in a row bring no
+   answer (settings.NEWS_COOL_DOWNS for the backfill, fewer weekly). It
+   also stops when several pages in a row arrive as something other than an
+   article, such as a maintenance page.
 4. Saves what arrived in batches of up to settings.NEWS_PAGES_PER_BATCH pages.
 
 Where one batch ends up:
@@ -41,8 +42,10 @@ It never opens or changes the downloaded pages, and nothing here is published:
 the pages stay in the private bucket. Each source's terms and reuse rule
 (settings.CITE_ONLY) are recorded in every manifest.
 
-"pst extract --news" runs this with the other sources, up to
-settings.NEWS_PAGES_PER_RUN pages; "pst backfill-news" runs it with no limit.
+"pst extract --news" (the weekly download) runs this with the other sources,
+fetching only pages of articles published in the last settings.NEWS_RECENT_DAYS
+days, up to settings.NEWS_PAGES_PER_RUN pages, with settings.NEWS_WEEKLY_COOL_DOWNS
+cool-downs. "pst backfill-news" fetches every page not held yet, with no limit.
 """
 
 from __future__ import annotations
@@ -80,7 +83,10 @@ from public_spend_tracker_pipeline.common.settings import (
     NEWS_PAGE_ATTEMPTS,
     NEWS_PAGE_WAIT_SECONDS,
     NEWS_PAGES_PER_BATCH,
+    NEWS_PAGES_PER_RUN,
+    NEWS_RECENT_DAYS,
     NEWS_SOURCES,
+    NEWS_WEEKLY_COOL_DOWNS,
     USER_AGENT,
     NewsSource,
 )
@@ -543,20 +549,20 @@ def _fetch_with_cool_downs(
     rules: RobotFileParser,
     article: ListedArticle,
     wait: Callable[[float], None],
+    cool_downs: int,
 ) -> PageResult:
     """Download a page, pausing for a cool-down and trying again while the site does not answer.
 
-    Gives up after settings.NEWS_COOL_DOWNS cool-downs in a row, returning the
-    last failure.
+    Gives up after cool_downs cool-downs in a row, returning the last failure.
     """
     page = fetch_page(client, source, rules, article)
-    for cool_down in range(1, NEWS_COOL_DOWNS + 1):
+    for cool_down in range(1, cool_downs + 1):
         if page.status != FAILED:
             return page
         log.warning(
             f"{source.page_host} did not answer ({page.detail}): waiting "
             f"{NEWS_COOL_DOWN_SECONDS // 60} minutes before trying again "
-            f"(cool-down {cool_down} of {NEWS_COOL_DOWNS})"
+            f"(cool-down {cool_down} of {cool_downs})"
         )
         wait(NEWS_COOL_DOWN_SECONDS)
         page = fetch_page(client, source, rules, article)
@@ -573,11 +579,12 @@ def save_batch(
     tally: RunTally,
     data_root: Path,
     wait: Callable[[float], None],
+    cool_downs: int = NEWS_COOL_DOWNS,
 ) -> None:
     """Download a batch of pages and save them, with the lists, as one batch folder.
 
     Stops early, keeping the pages so far, if the site stays silent through
-    every cool-down or keeps sending pages that are not articles
+    cool_downs cool-downs or keeps sending pages that are not articles
     (tally.stopped_because then says why).
     """
     batch_folder = raw_batch_folder(source.name, NEWS_TABLE, batch_id, data_root)
@@ -588,11 +595,11 @@ def save_batch(
             (folder / listing.file_name).write_bytes(listing.content)
         for article in articles:
             wait(NEWS_PAGE_WAIT_SECONDS)
-            page = _fetch_with_cool_downs(client, source, rules, article, wait)
+            page = _fetch_with_cool_downs(client, source, rules, article, wait, cool_downs)
             pages.append(page)
             if page.status == FAILED:
                 tally.stopped_because = (
-                    f"{source.page_host} did not answer after {NEWS_COOL_DOWNS} cool-downs "
+                    f"{source.page_host} did not answer after {cool_downs} cool-downs "
                     f"of {NEWS_COOL_DOWN_SECONDS // 60} minutes (the last: {page.detail})"
                 )
                 break
@@ -628,14 +635,20 @@ def extract_source(
     pages_per_batch: int = NEWS_PAGES_PER_BATCH,
     wait: Callable[[float], None] = time.sleep,
     now: datetime | None = None,
+    recent_days: int | None = None,
+    cool_downs: int = NEWS_COOL_DOWNS,
 ) -> ExtractResult:
     """Download a source's new articles and pages, in batches.
 
     max_pages   The most pages to download in this run; None for no limit.
+    recent_days Only download pages of articles published in this many days
+                before the run; None for every page not held yet.
+    cool_downs  How many cool-downs in a row to wait through before giving up.
     wait        The function that pauses between pages (tests pass one that
                 only records the pause).
     now         When the run started, for the batch IDs (tests give it).
     """
+    started = now or datetime.now(UTC)
     held = read_held(source, data_root)
     listings = []
     for kind in source.types:
@@ -651,8 +664,14 @@ def extract_source(
         if article.link not in held.listed
     }
     every_article = {**held.listed, **new_articles}
+    oldest_wanted = None if recent_days is None else started.date() - timedelta(days=recent_days)
+    not_held = [article for article in every_article.values() if held.still_wanted(article)]
     wanted = sorted(
-        (article for article in every_article.values() if held.still_wanted(article)),
+        (
+            article
+            for article in not_held
+            if oldest_wanted is None or article.published_date >= oldest_wanted
+        ),
         key=lambda article: article.published,
         reverse=True,
     )
@@ -660,7 +679,7 @@ def extract_source(
     if not new_articles and not to_download:
         return ExtractResult(source.name, "already_current")
 
-    run_id = new_build_id(now)
+    run_id = new_build_id(started)
     rules = read_robots(client, source)
     kept_listings = listings if new_articles else []
     groups = [
@@ -671,7 +690,10 @@ def extract_source(
     for number, group in enumerate(groups, start=1):
         batch_id = f"{run_id}-{number:0{BATCH_NUMBER_DIGITS}d}"
         batch_listings = kept_listings if number == 1 else []
-        save_batch(client, source, rules, batch_id, batch_listings, group, tally, data_root, wait)
+        save_batch(
+            client, source, rules, batch_id, batch_listings, group, tally, data_root, wait,
+            cool_downs,
+        )  # fmt: skip
         log.info(
             f"{source.name}: saved batch {batch_id} "
             f"({tally.saved + tally.not_saved:,} of {len(to_download):,} pages tried)"
@@ -685,6 +707,10 @@ def extract_source(
         f"in {tally.batches} batch{'es' if tally.batches != 1 else ''}; "
         f"{tally.not_saved:,} not saved; {left:,} still to download"
     )
+    left_to_backfill = len(not_held) - len(wanted)
+    if left_to_backfill:
+        summary += f" (and {left_to_backfill:,} older pages, left to the backfill)"
+
     if tally.stopped_because:
         return ExtractResult(
             source.name, "failed", message=f"stopped: {tally.stopped_because}. {summary}"
@@ -696,14 +722,27 @@ def extract_all(
     client: httpx.Client,
     sources: tuple[NewsSource, ...] = NEWS_SOURCES,
     data_root: Path = DATA_ROOT,
-    max_pages: int | None = None,
+    weekly: bool = False,
     wait: Callable[[float], None] = time.sleep,
 ) -> list[ExtractResult]:
-    """Extract every news source. A failure on one source does not stop the others."""
+    """Extract every news source. A failure on one source does not stop the others.
+
+    weekly  The weekly download: only recent articles' pages, a page limit and
+            fewer cool-downs (see the settings). Otherwise the backfill: every
+            page not held yet.
+    """
     results = []
     for source in sources:
         try:
-            result = extract_source(client, source, data_root, max_pages, wait=wait)
+            if weekly:
+                result = extract_source(
+                    client, source, data_root, wait=wait,
+                    max_pages=NEWS_PAGES_PER_RUN,
+                    recent_days=NEWS_RECENT_DAYS,
+                    cool_downs=NEWS_WEEKLY_COOL_DOWNS,
+                )  # fmt: skip
+            else:
+                result = extract_source(client, source, data_root, wait=wait)
         except (ExtractError, httpx.HTTPError) as error:
             result = ExtractResult(source.name, "failed", message=str(error))
         log.info(result.describe())

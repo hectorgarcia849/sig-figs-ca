@@ -2,7 +2,7 @@
 # change to the site in front of you before the public sees it.
 #
 #   preview   (pipeline robot) brings down the bucket, downloads anything new
-#             and builds. If there is something to release (new data, or new
+#             (on Mondays, the week's news too) and builds. If there is something to release (new data, or new
 #             code pushed to main), it saves the new build to the bucket,
 #             builds the site, runs the page checks, deploys it to the preview
 #             address and opens an issue for you to review it.
@@ -17,7 +17,7 @@ name: Data and releases
 
 on:
   # Weekdays at 15:00 UTC (10:00 Eastern in winter, 11:00 in summer), after
-  # Statistics Canada's 8:30 releases.
+  # Statistics Canada's 8:30 releases. Monday's run also downloads the news.
   schedule:
     - cron: "0 15 * * 1-5"
   # New code on main: preview the site, then wait for approval.
@@ -35,6 +35,10 @@ on:
     inputs:
       preview_site:
         description: "Preview the site (and offer to release it) even if no new data arrived"
+        type: boolean
+        default: false
+      news:
+        description: "Download news too (scheduled runs do this on Mondays)"
         type: boolean
         default: false
 
@@ -64,7 +68,9 @@ jobs:
     # The pipeline robot only trusts jobs on main (infra/github.tf).
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    # Room for the weekly news download, including one 20-minute cool-down if
+    # Canada.ca stops answering (settings.NEWS_WEEKLY_COOL_DOWNS).
+    timeout-minutes: 60
     permissions:
       contents: read
       id-token: write # to sign in to Google Cloud
@@ -99,7 +105,18 @@ jobs:
 
       - name: Download and build anything new
         id: data
+        env:
+          EVENT: ${{ github.event_name }}
+          NEWS: ${{ inputs.news }}
         run: |
+          # News once a week: on Monday's scheduled run, or when asked for.
+          # (date +%u is the day of the week, 1 for Monday.)
+          news_option=()
+          if [[ ( "$EVENT" == "schedule" && "$(date -u +%u)" == 1 ) || "$NEWS" == "true" ]]; then
+            news_option=(--news)
+            echo "Downloading news too."
+          fi
+
           # The newest complete build, and the approved one.
           newest() {
             uv run --quiet python -c 'from public_spend_tracker_pipeline.release.approve import newest_complete_build; print(newest_complete_build())'
@@ -108,7 +125,7 @@ jobs:
             uv run --quiet python -c 'from public_spend_tracker_pipeline.release.approve import approved_build; print(approved_build() or "")'
           }
           before="$(newest)"
-          uv run pst update
+          uv run pst update "${news_option[@]}"
           {
             echo "before=$before"
             echo "after=$(newest)"

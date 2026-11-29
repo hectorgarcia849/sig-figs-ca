@@ -384,8 +384,12 @@ NEWS_PAGE_WAIT_SECONDS = 1
 # (at 1 second a page, a couple of minutes' work).
 NEWS_PAGES_PER_BATCH = 100
 
-# The most pages "pst extract --news" downloads in one run, so a scheduled run
-# never takes hours. "pst backfill-news" has no limit.
+# The weekly news download ("pst extract --news", run on Mondays by GitHub)
+# only fetches pages of articles published in the last NEWS_RECENT_DAYS days:
+# the new week's articles, and any the last few runs missed. Older pages are
+# left to "pst backfill-news". It also stops at NEWS_PAGES_PER_RUN pages, so a
+# scheduled run never takes hours. "pst backfill-news" has neither limit.
+NEWS_RECENT_DAYS = 30
 NEWS_PAGES_PER_RUN = 2_000
 
 # How many times a page that could not be saved (gone, refused or not an
@@ -398,6 +402,9 @@ NEWS_PAGE_ATTEMPTS = 3
 # answer, it saves what it has and stops.
 NEWS_COOL_DOWN_SECONDS = 20 * 60
 NEWS_COOL_DOWNS = 5
+# The weekly download gives up sooner, so it fits in a scheduled run: the
+# pages it misses are tried again the next week.
+NEWS_WEEKLY_COOL_DOWNS = 1
 
 # After this many pages in a row arrive as something other than an article
 # (for example a maintenance page), the site is taken to be down: the run saves

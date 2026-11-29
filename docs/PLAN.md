@@ -341,6 +341,13 @@ follow the same rules.
   site, any data release) reads that file, and a test checks it.
 - **Release review:** news goes live once a week (Mondays), so there is one
   review a week; the review lists new announcements without their text.
+- **Weekly download (agreed 2026-11-28):** Monday's scheduled run adds
+  `--news` (and the Run workflow button has a "Download news too" box). It
+  fetches only pages of articles from the last 30 days; older pages are left to
+  `pst backfill-news` on the laptop. On GitHub it waits through one 20-minute
+  cool-down at most (the job's limit is 60 minutes), and incomplete news is a
+  warning, not a failure, so it never holds back Statistics Canada data. The
+  review report's News section says how many recent articles have no page yet.
 - **Site:** `/en/announcements` and `/fr/announcements`: titles linking to
   Canada.ca, filtered by department, type and month, with
   "Source: Government of Canada (Canada.ca)".
