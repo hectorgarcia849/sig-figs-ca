@@ -28,7 +28,7 @@
 	const otherLanguageAddress = $derived(
 		resolve(addressInOtherLanguage(page.url.pathname, data.lang) as Path)
 	);
-	// On Compare and Ridings, the address's query holds the choices, so the
+	// On Compare, Ridings and Announcements, the address's query holds the choices, so the
 	// language switch keeps them. Read only in the browser: built pages have no query.
 	// (A $derived would read the query while pages are built, which SvelteKit forbids.)
 	// eslint-disable-next-line svelte/prefer-writable-derived
@@ -47,6 +47,10 @@
 		{ label: m.functions, href: resolve('/[lang=lang]/functions', { lang: data.lang }) },
 		{ label: m.compare, href: resolve('/[lang=lang]/compare', { lang: data.lang }) },
 		{ label: m.ridings, href: resolve('/[lang=lang]/ridings', { lang: data.lang }) },
+		{
+			label: m.announcements,
+			href: resolve('/[lang=lang]/announcements', { lang: data.lang })
+		},
 		{ label: m.methodology, href: resolve('/[lang=lang]/methodology', { lang: data.lang }) }
 	]);
 </script>

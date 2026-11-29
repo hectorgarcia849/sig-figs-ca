@@ -22,6 +22,14 @@ and, for the riding map, when the build has riding data:
     election_candidates.json  every candidate's result
     ridings.topo.json         the ridings' shapes, simplified (see riding_map.py)
 
+and, for the announcements page:
+
+    news_items.json           every news article as a citation: link, kind,
+                              title, day, departments and the link in the
+                              other language, newest first. Never any text
+                              (there is none in the build). An empty list
+                              when the build has no news.
+
 Nothing is calculated here. The measures come from the views in
 schema/serving.sql, so the site shows exactly what the database holds, only
 rounded to drop meaningless digits. The site reads these files while it is
@@ -174,6 +182,17 @@ RIDING_FILES: tuple[ExportFile, ...] = (
 )
 
 
+# The news file. Builds made before news was added have no news_items and
+# export an empty list, so the site always finds the file.
+NEWS_DATASET = "news_items"
+NEWS_FILE = ExportFile(
+    "news_items.json",
+    f"""SELECT link, language, type, title, published_date, departments, other_language_link
+        FROM {NEWS_DATASET} ORDER BY published_at DESC, link""",
+)
+NO_NEWS = "[]\n"
+
+
 # --- Choosing the build -----------------------------------------------------
 
 
@@ -213,6 +232,7 @@ def run_export(
             _check_build_id(db, build_id)
             rows = {export.file_name: _write_rows(db, export, work) for export in EXPORT_FILES}
             rows[META_FILE_NAME] = _write_meta(db, work / META_FILE_NAME)
+            rows[NEWS_FILE.file_name] = _write_news(db, work)
             if _has_table(db, RIDINGS_DATASET):
                 rows |= _write_riding_files(db, build_id, work, data_root)
             else:
@@ -256,6 +276,14 @@ def _write_riding_files(
     except RidingMapError as error:
         raise ExportError(str(error)) from None
     return rows
+
+
+def _write_news(db: duckdb.DuckDBPyConnection, folder: Path) -> int:
+    """Write news_items.json, an empty list if the build has no news. Returns how many rows."""
+    if _has_table(db, NEWS_DATASET):
+        return _write_rows(db, NEWS_FILE, folder)
+    (folder / NEWS_FILE.file_name).write_text(NO_NEWS, encoding="utf-8")
+    return 0
 
 
 def _has_table(db: duckdb.DuckDBPyConnection, name: str) -> bool:

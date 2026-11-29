@@ -176,3 +176,21 @@ export interface ElectionCandidate {
 	release: string;
 	source_id: string;
 }
+
+/** The two kinds of Government of Canada news the site lists. */
+export type NewsType = 'newsreleases' | 'backgrounders';
+
+/**
+ * news_items.json: one news article, as a citation only (no text), newest first.
+ * Departments come from the article's own page, so they are empty until its
+ * page has been downloaded.
+ */
+export interface NewsItem {
+	link: string; // the article on Canada.ca
+	language: 'en' | 'fr'; // the article's language
+	type: NewsType;
+	title: string;
+	published_date: string; // e.g. "2026-11-27"
+	departments: string[];
+	other_language_link: string | null; // the same article in the other language
+}

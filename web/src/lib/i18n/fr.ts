@@ -240,6 +240,35 @@ export const fr: Messages = {
 		turnoutColumn: 'Participation',
 		showOnMap: (name: string) => `Afficher ${name} sur la carte`
 	},
+	announcements: 'Annonces',
+	announcementsTitle: 'Annonces du gouvernement',
+	announcementsPage: {
+		intro:
+			'Les communiqués et documents d’information que le gouvernement du Canada a publiés sur Canada.ca, du plus récent au plus ancien. Chaque titre mène à l’annonce sur Canada.ca.',
+		citationNote: 'Titres et liens seulement : lisez chaque annonce en entier sur Canada.ca.',
+		languageNote:
+			'Pour l’instant, les annonces sont présentées en anglais seulement. Quand une version française existe, un lien y mène sous le titre.',
+		month: 'Mois',
+		type: 'Type',
+		allTypes: 'Tous les types',
+		typeOptions: { newsreleases: 'Communiqués', backgrounders: 'Documents d’information' },
+		typeNames: { newsreleases: 'Communiqué', backgrounders: 'Document d’information' },
+		department: 'Ministère ou organisme',
+		allDepartments: 'Tous les ministères et organismes',
+		departmentUnknown: 'Ministère pas encore connu',
+		monthCount: (month: string, total: string, count: number) =>
+			`${total} ${count === 1 ? 'annonce' : 'annonces'} en ${month}.`,
+		shownCount: (shown: string, total: string, month: string) =>
+			`${shown} annonces sur ${total} en ${month}.`,
+		noneMatch: 'Aucune annonce ne correspond à ces choix.',
+		clearChoices: 'Afficher toutes les annonces du mois',
+		none: 'Aucune annonce pour l’instant.',
+		loading: 'Chargement du mois…',
+		loadFailed: 'Ce mois n’a pas pu être chargé. Vérifiez votre connexion et rechargez la page.',
+		otherLanguageVersion: 'Version française',
+		source: 'Source : gouvernement du Canada (Canada.ca).',
+		terms: 'Conditions d’utilisation'
+	},
 	privacy: 'Confidentialité',
 	notFound: {
 		title: 'Page introuvable',

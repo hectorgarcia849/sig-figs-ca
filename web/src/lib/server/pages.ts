@@ -17,6 +17,7 @@ export function pageAddresses(lang: Language): string[] {
 		...functionIds().map((id) => `/${lang}/functions/${id}`),
 		`/${lang}/compare`,
 		`/${lang}/ridings`,
+		`/${lang}/announcements`,
 		`/${lang}/methodology`,
 		`/${lang}/privacy`
 	];

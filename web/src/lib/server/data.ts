@@ -17,6 +17,7 @@ import type {
 	Jurisdiction,
 	Meta,
 	MunicipalTransferRow,
+	NewsItem,
 	Party,
 	Riding,
 	SpendingRow
@@ -56,6 +57,10 @@ export const readElectionCandidates = () =>
 	readJson<ElectionCandidate[]>('election_candidates.json');
 /** The ridings' shapes, as TopoJSON. Passed on to the browser as it is. */
 export const readRidingMap = () => readJson<unknown>('ridings.topo.json');
+
+// The announcements page's file: every news article, newest first (empty
+// when the build has no news).
+export const readNewsItems = () => readJson<NewsItem[]>('news_items.json');
 
 /** The IDs of the 10 functions ("701" to "710"), in order. */
 export function functionIds(): string[] {

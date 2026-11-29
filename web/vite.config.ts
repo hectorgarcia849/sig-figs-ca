@@ -10,6 +10,10 @@ import { sveltekit } from '@sveltejs/kit/vite';
 const LOCAL_SITE_URL = 'http://localhost:4173';
 const SITE_URL = (process.env.SITE_URL ?? LOCAL_SITE_URL).replace(/\/$/, '');
 
+// One month's announcements. A build without news has no months, so there are
+// no monthly files to build: the only route allowed to go unbuilt.
+const ANNOUNCEMENT_MONTH_ROUTE = '/data/announcements/[month].json';
+
 export default defineConfig({
 	plugins: [
 		sveltekit({
@@ -24,6 +28,11 @@ export default defineConfig({
 				// Script and style addresses start with "/", so the "page not found"
 				// page works at any address it is shown for.
 				relative: false
+			},
+			prerender: {
+				handleUnseenRoutes: ({ routes, message }) => {
+					if (routes.some((route) => route !== ANNOUNCEMENT_MONTH_ROUTE)) throw new Error(message);
+				}
 			},
 			// Content security policy, added to every page as a <meta> tag. Only the
 			// site's own scripts may run: SvelteKit adds a hash for each of its

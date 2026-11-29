@@ -117,3 +117,12 @@ export function formatDate(isoDate: string, lang: Language): string {
 		new Date(`${isoDate.slice(0, 10)}T00:00:00Z`)
 	);
 }
+
+/** A month such as "2026-11" in words: "November 2026" or "novembre 2026". */
+export function formatMonth(month: string, lang: Language): string {
+	return new Intl.DateTimeFormat(LOCALES[lang], {
+		month: 'long',
+		year: 'numeric',
+		timeZone: 'UTC'
+	}).format(new Date(`${month}-01T00:00:00Z`));
+}

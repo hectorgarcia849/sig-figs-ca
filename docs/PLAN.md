@@ -351,6 +351,12 @@ follow the same rules.
 - **Site:** `/en/announcements` and `/fr/announcements`: titles linking to
   Canada.ca, filtered by department, type and month, with
   "Source: Government of Canada (Canada.ca)".
+  Built 2026-11-28: `pst export` writes `news_items.json` (an empty list for a
+  build without news); the site splits it into one file per month
+  (`/data/announcements/<month>.json`), with the newest month built into the
+  page. The department filter covers the chosen month. The French page lists
+  the English titles for now, with a note and a link to each French version.
+  Articles whose page is not downloaded yet show "Department not yet known".
 
 ## Deferred topics
 

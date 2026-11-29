@@ -37,6 +37,7 @@ EXPORTED_FILES = [
     "jurisdictions.json",
     "meta.json",
     "municipal_transfers.json",
+    "news_items.json",
     "spending.json",
 ]
 
@@ -314,3 +315,42 @@ def test_builds_without_riding_data_skip_the_riding_files(data_root, out, stand_
     run_export(OLDER, out, data_root)
     assert sorted(path.name for path in out.iterdir()) == EXPORTED_FILES
     assert stand_in_map == []
+
+
+# --- News ---------------------------------------------------------------------
+
+
+def add_news(data_root, build_id):
+    """Two articles in a build, as news_items holds them."""
+    database = serving_build_folder(build_id, data_root) / DATABASE_FILE_NAME
+    with duckdb.connect(str(database)) as db:
+        db.sql("""
+            CREATE TABLE news_items AS SELECT * FROM (VALUES
+                ('https://www.canada.ca/en/a.html', 'canada_news', 'en', 'newsreleases',
+                 'Older', TIMESTAMP '2026-11-20 17:00', DATE '2026-11-20',
+                 ['Department of Finance Canada'], [], [], NULL, TRUE, 'b1'),
+                ('https://www.canada.ca/en/b.html', 'canada_news', 'en', 'backgrounders',
+                 'Newer', TIMESTAMP '2026-11-21 17:00', DATE '2026-11-21',
+                 [], [], [], 'https://www.canada.ca/fr/b.html', FALSE, 'b1')
+            ) AS t(link, source_id, language, type, title, published_at, published_date,
+                   departments, ministers, topics, other_language_link, page_saved, batch)
+        """)
+
+
+def test_news_items_are_exported_newest_first_as_citations(data_root, out):
+    add_news(data_root, OLDER)
+    rows = run_export(OLDER, out, data_root)
+    assert rows["news_items.json"] == 2
+    assert read(out, "news_items.json") == [
+        {"link": "https://www.canada.ca/en/b.html", "language": "en", "type": "backgrounders",
+         "title": "Newer", "published_date": "2026-11-21", "departments": [],
+         "other_language_link": "https://www.canada.ca/fr/b.html"},
+        {"link": "https://www.canada.ca/en/a.html", "language": "en", "type": "newsreleases",
+         "title": "Older", "published_date": "2026-11-20",
+         "departments": ["Department of Finance Canada"], "other_language_link": None},
+    ]  # fmt: skip
+
+
+def test_a_build_without_news_exports_an_empty_list(data_root, out):
+    run_export(OLDER, out, data_root)
+    assert read(out, "news_items.json") == []

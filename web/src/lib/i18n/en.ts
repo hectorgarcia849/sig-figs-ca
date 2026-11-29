@@ -245,6 +245,34 @@ export const en = {
 		turnoutColumn: 'Turnout',
 		showOnMap: (name: string) => `Show ${name} on the map`
 	},
+	announcements: 'Announcements',
+	announcementsTitle: 'Government announcements',
+	announcementsPage: {
+		intro:
+			'News releases and backgrounders the Government of Canada published on Canada.ca, newest first. Each title links to the announcement on Canada.ca.',
+		citationNote: 'Titles and links only: read each announcement in full on Canada.ca.',
+		languageNote: '',
+		month: 'Month',
+		type: 'Type',
+		allTypes: 'All types',
+		typeOptions: { newsreleases: 'News releases', backgrounders: 'Backgrounders' },
+		typeNames: { newsreleases: 'News release', backgrounders: 'Backgrounder' },
+		department: 'Department',
+		allDepartments: 'All departments',
+		departmentUnknown: 'Department not yet known',
+		monthCount: (month: string, total: string, count: number) =>
+			`${total} ${count === 1 ? 'announcement' : 'announcements'} in ${month}.`,
+		shownCount: (shown: string, total: string, month: string) =>
+			`${shown} of ${total} announcements in ${month}.`,
+		noneMatch: 'No announcements match these choices.',
+		clearChoices: 'Show every announcement this month',
+		none: 'No announcements yet.',
+		loading: 'Loading this month…',
+		loadFailed: 'This month could not be loaded. Check your connection and reload the page.',
+		otherLanguageVersion: 'French version',
+		source: 'Source: Government of Canada (Canada.ca).',
+		terms: 'Terms of use'
+	},
 	privacy: 'Privacy',
 	notFound: {
 		title: 'Page not found',
