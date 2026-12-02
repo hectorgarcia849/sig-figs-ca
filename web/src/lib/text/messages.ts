@@ -4,6 +4,12 @@
  * Names of governments and functions are not here: they come from Statistics
  * Canada's own English labels in the data.
  */
+
+/** Names as a list in a sentence: "Ontario, Quebec and Alberta". */
+function listed(names: string[]): string {
+	return names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`;
+}
+
 export const messages = {
 	siteName: 'SigFigs',
 	siteDescription:
@@ -15,12 +21,99 @@ export const messages = {
 	mainNavigation: 'Main navigation',
 
 	home: 'Home',
-	homeTitle: 'Government spending in Canada',
+	// The home page's title and subtitle, typed in under the site's name.
+	tagline: {
+		title: 'Canada’s public money, in context',
+		subtitle:
+			'Data stories, ideas, checked claims and live trackers, built on official sources. Every chart names its source.'
+	},
+	// The main navigation: each opens its own listing page.
+	nav: {
+		stories: 'Stories',
+		ideas: 'Ideas',
+		claims: 'Claims',
+		trackers: 'Trackers',
+		about: 'About'
+	},
+	// The line above a tracker page's title.
+	trackerTrail: 'Where you are',
+	listings: {
+		storiesIntro:
+			'Data stories: investigations built on official figures. Each keeps the figures it was written with, and says when they were taken.',
+		claimsIntro:
+			'Claims going around online, checked against the data. Each claim is paraphrased: it is about what was said, not who said it.',
+		claimsNote: 'Claims going around online, checked against the data',
+		trackersIntro: 'Live data, updated as new figures are released.',
+		trackersNote: 'Live data, updated as new figures are released',
+		// A section's heading on the home page, which opens its listing page.
+		sectionLink: (name: string) => `${name} ›`
+	},
+	// The trackers: the live pages, kept up to date by each build.
+	trackers: {
+		whereMoneyGoes: {
+			name: 'Where the money goes',
+			about:
+				'What all governments in Canada spend together, by purpose, counting each dollar once.',
+			updated: 'Updated with each Statistics Canada release'
+		},
+		governments: {
+			name: 'Governments',
+			about: 'Each government’s spending: the federal government and every province and territory.',
+			updated: 'Updated with each Statistics Canada release'
+		},
+		functions: {
+			name: 'Functions',
+			about: 'Health, education and the other functions of government, across the provinces.',
+			updated: 'Updated with each Statistics Canada release'
+		},
+		compare: {
+			name: 'Compare',
+			about: 'Governments side by side, over the years.',
+			updated: 'Updated with each Statistics Canada release'
+		},
+		ridings: {
+			name: 'Ridings',
+			about: 'Who won each federal riding at the last election, on a map.',
+			updated: 'Updated after each election'
+		},
+		announcements: {
+			name: 'Announcements',
+			about: 'What the Government of Canada announced on Canada.ca, newest first.',
+			updated: 'Updated weekly'
+		}
+	},
+	// The previews on the tracker tiles, described for screen readers.
+	previews: {
+		totalOverTime: (from: string, to: string, first: string, last: string) =>
+			`Line chart: what all governments in Canada spent each year, from ${first} in ${from} to ${last} in ${to}.`,
+		compareOverTime: (names: string[], from: string, to: string) =>
+			`Line chart: spending per person in ${listed(names)}, ${from} to ${to}.`,
+		governmentsPerPerson: (
+			year: string,
+			lowest: string,
+			lowestValue: string,
+			highest: string,
+			highestValue: string
+		) =>
+			`Bar chart: spending per person in each province and territory in ${year}, from ${lowestValue} in ${lowest} to ${highestValue} in ${highest}.`,
+		functionsLatestYear: (year: string, largest: string[]) =>
+			`Bar chart: what all governments spent on each function in ${year}, largest first: ${listed(largest)}, then the rest.`,
+		ridingsMap: (count: number, election: string) =>
+			`Map of Canada’s ${count} federal ridings, each coloured by the party that won it at the ${election}.`,
+		none: 'Picture to come'
+	},
+	about: {
+		title: 'About SigFigs',
+		intro: [
+			'SigFigs puts Canada’s public money in context. It shows what governments spend and do with official figures, over long periods, per person and after inflation, so a single number is never left on its own.',
+			'It is nonpartisan: it takes no side, and every chart and claim names its source, so anyone can check it. Below is how the figures are made, and every table they come from.'
+		]
+	},
+	whereMoneyGoesTitle: 'Where the money goes',
 	governments: 'Governments',
 	governmentsTitle: 'Spending by government',
 	functions: 'Functions',
 	functionsTitle: 'Spending by function of government',
-	methodology: 'Methodology and sources',
 	federalGovernment: 'Federal government',
 
 	source: 'Source: Statistics Canada',
@@ -84,7 +177,7 @@ export const messages = {
 	federalOwnSpending: 'Federal government, own spending',
 
 	// Pages.
-	homeIntro:
+	whereMoneyGoesIntro:
 		'What all governments in Canada spend: federal, provincial, territorial and local, counting each dollar once, where it is finally spent.',
 	governmentsIntro:
 		'Each government’s spending in the latest year. Provinces and territories include their municipalities, hospitals, school boards, universities and colleges.',
@@ -272,6 +365,25 @@ export const messages = {
 		terms: 'Terms of use'
 	},
 	privacy: 'Privacy',
+
+	// Stories, ideas and claims (written in the story workshop).
+	pieces: {
+		story: 'Story',
+		idea: 'Idea',
+		claim: 'Claim',
+		total: 'Total',
+		other: 'Other',
+		chartKey: 'Key',
+		sources: 'Sources',
+		sourcePrefix: 'Source:',
+		verdict: 'Verdict',
+		seen: (where: string) => `Seen: ${where}.`,
+		checked: (date: string) => `Checked ${date}.`,
+		claimHeading: 'The claim',
+		answerHeading: 'What the figures show',
+		stackedDescription: (title: string, from: string, to: string, first: string, last: string) =>
+			`Stacked area chart: ${title}. The total went from ${first} in ${from} to ${last} in ${to}.`
+	},
 	notFound: {
 		title: 'Page not found',
 		text: 'There is no page at this address. It may have moved, or the address may be mistyped.',

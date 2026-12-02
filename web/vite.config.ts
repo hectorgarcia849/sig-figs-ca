@@ -1,6 +1,7 @@
 import { defineConfig } from 'vitest/config';
 import adapter from '@sveltejs/adapter-static';
 import { sveltekit } from '@sveltejs/kit/vite';
+import { mdsvex } from 'mdsvex';
 
 // The address the site is published at, with no "/" at the end. Search
 // engines need full addresses (canonical and language links, the sitemap),
@@ -17,6 +18,10 @@ const ANNOUNCEMENT_MONTH_ROUTE = '/data/announcements/[month].json';
 export default defineConfig({
 	plugins: [
 		sveltekit({
+			// Stories, ideas and claims are Markdown files (src/content/), turned
+			// into Svelte components by mdsvex so they can hold charts and photos.
+			extensions: ['.svelte', '.md'],
+			preprocess: [mdsvex({ extensions: ['.md'] })],
 			compilerOptions: {
 				// Force runes mode for the project, except for libraries. Can be removed in svelte 6.
 				runes: ({ filename }) =>

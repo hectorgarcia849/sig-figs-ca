@@ -1,5 +1,5 @@
 <script lang="ts">
-	// Methodology and sources: how the figures are made, then every source table.
+	// About: what the site is, how the figures are made, then every source table.
 	import Methodology from '#lib/content/Methodology.svelte';
 	import { formatDate } from '#lib/text/format.ts';
 	import { messages as m } from '#lib/text/messages.ts';
@@ -9,15 +9,19 @@
 </script>
 
 <svelte:head>
-	<title>{m.methodology} | {m.siteName}</title>
+	<title>{m.about.title} | {m.siteName}</title>
 </svelte:head>
 
-<h1>{m.methodology}</h1>
+<h1>{m.about.title}</h1>
 
 <div class="prose">
+	{#each m.about.intro as paragraph (paragraph)}
+		<p class="intro">{paragraph}</p>
+	{/each}
+
 	<Methodology />
 
-	<section>
+	<section id="sources">
 		<h2>{m.sourceTables}</h2>
 		<ul>
 			{#each data.sources as source (source.source_id)}
@@ -50,6 +54,11 @@
 <style>
 	.prose {
 		max-width: 48rem;
+	}
+
+	.intro {
+		font-size: 1.125rem;
+		color: var(--color-soft);
 	}
 
 	.prose :global(dt) {

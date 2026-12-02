@@ -436,16 +436,44 @@ data from any source. Nothing ties them to the pipeline.
    already use the series colours: they are drawn with the light values and
    switched to CSS variables, so they follow the mode. The page checks run the
    accessibility tests in both modes.
-3. **Home page and listing pages:** the layout above with the typed title;
-   `/stories`, `/ideas`, `/claims`, `/trackers`, `/about`.
-4. **Workshop plumbing:** mdsvex and the content folders; the piece checks in
-   the build; the chart frame, the scrolling-chart block and the verdict list.
-5. **First pieces:** the "Seventeen years of public spending, per person" story
-   and three claims from the mockup, which use real figures; an idea once
-   photographs are ready.
-6. **Trackers restyled:** the existing pages move into the new layout; party
-   colours on the ridings map are checked against the dark page (some, such
-   as the Conservative navy, are faint on it).
+3. **Home page and listing pages** (built 2026-12-02): the layout above with
+   the typed title. The nav is Stories, Claims, Trackers, About, each opening
+   its listing page; "Ideas" and the ideas pages are added with the first
+   idea. Trackers lists the live pages: Where the money goes (the former home
+   page, now at `/where-the-money-goes`), Governments, Functions, Compare,
+   Ridings and Announcements, which keep their addresses. Methodology and
+   sources moved into `/about`; `/methodology` is gone, with no redirect.
+   Each tracker tile shows a preview, chosen per tracker in
+   `web/src/lib/trackers.ts`: a small chart drawn at build time (the page's
+   first chart; the table as bars where the page has no chart; the riding map,
+   simplified), an image, or none. Announcements has none yet: an image is
+   planned.
+4. **Workshop plumbing** (built 2026-12-02): pieces live in
+   `web/src/content/<stories|ideas|claims>/<slug>/` and are turned into pages
+   by mdsvex. The build stops, listing every problem, if a piece is missing a
+   header field, a chart names no source or one not in its header, a photo has
+   no alt text, credit or licence, or a claim has an unknown verdict or a short
+   answer over 200 characters (`web/src/lib/pieces/checks.ts`). Shared parts in
+   `web/src/lib/pieces/`: `<Scrolly>` and `<Step>` (the chart stays in view and
+   changes with the step being read; every step still reads without
+   JavaScript), `<StackedArea>`, `<Photo>` and the verdict list. Pages at
+   `/stories/<slug>` and `/claims/<slug>`; the ideas page comes with the first
+   idea.
+5. **First pieces** (built 2026-12-02): the "Seventeen years of public
+   spending, per person" story, with its figures frozen in its `data/` folder,
+   and three claims from the mockup, which use real figures. The claims are
+   examples written to test the site, not posts actually seen: their "seen"
+   line says so, and they are replaced or removed before the site goes public.
+   An idea follows once photographs are ready.
+6. **Trackers restyled** (built 2026-12-02): every tracker page opens with a
+   trail ("Trackers › Governments") and how fresh its figures are (the
+   Statistics Canada build date, where its figures come from that data).
+   Charts with a single line draw it in the accent colour. The controls sit
+   between rules instead of in a box, and the key figures sit under a rule
+   with serif values. Party colours are CSS variables with a set for each
+   mode, all at least 3:1 against the page; the conventional party hues
+   cannot all be told apart with colour-blindness, so the map keeps its
+   legend, labels and table.
 
 ## Deferred topics
 

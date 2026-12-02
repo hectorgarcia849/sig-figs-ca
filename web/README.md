@@ -121,6 +121,10 @@ src/
       titles.ts            chart titles that state the main point (facts only, never judgments)
       csv.ts               writing and downloading CSV files
       draw.ts, trend.ts, ranking.ts   drawing trend and ranking charts (Observable Plot)
+      stacked.ts           stacked area charts, and the small pictures of them on listing pages
+    pieces/                the parts stories and claims are written with: Scrolly, Step,
+                           StackedArea, Photo; the checks every piece must pass; verdicts
+    trackers.ts            the list of trackers (the live pages), and which preview each tile shows
     text/
       messages.ts          interface text
       format.ts            numbers, years and dates in Canadian English
@@ -128,22 +132,29 @@ src/
       data.ts              reads web/data/
       series.ts            turns exported rows into series
       pages.ts             every page address, for the sitemap
+      pieces.ts            reads and checks every story, idea and claim in src/content/
+      previews.ts          the small charts and map on the tracker tiles
       compare.ts           Compare's data files: total spending, and one per function
     components/            KeyFigures; SpendingOverview (key figures and charts for one government)
+      listings/            story rows, claim entries, tracker tiles and the typed title
       charts/              ChartFigure, Chart, DataTable
       controls/            the switches: measure, year, any choice of a few; on Compare, the
                            government checkboxes and the "spending on" list
     state/choices.svelte.ts   switch settings kept while browsing from page to page
     content/               long text (methodology, privacy)
+  content/                 stories, ideas and claims: one folder each, with index.md and data/
   routes/
     +layout.svelte         the frame around every page: header, navigation, footer
-    +page.svelte           /  the home page: Canada combined
+    +page.svelte           /  the home page: stories, claims and trackers
+    stories/, claims/      listing pages, and one page per story or claim
+    trackers/              the list of trackers
+    where-the-money-goes/  all governments in Canada combined
     governments/[code]/    one page per government
     functions/[id]/        one page per function of government
     compare/               governments side by side; the choices live in the address
     ridings/               federal ridings and election results
     announcements/         Government of Canada announcements
-    methodology/           methodology, sources and licences
+    about/                 what the site is, methodology, sources and licences
     privacy/               what the site does with visitors' information
     404/                   "page not found", built as 404.html
     sitemap.xml/, robots.txt/, build.json/   files built with the site

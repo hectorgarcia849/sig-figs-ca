@@ -1,29 +1,36 @@
 <script lang="ts">
 	// The frame around every page: site-wide styles, fonts and icon, the
-	// masthead with the light/dark switch and navigation, the page itself, and a
-	// footer naming the source.
+	// masthead with the light/dark switch and navigation (and on the home page,
+	// the typed title), the page itself, and a footer naming the source.
 	import '@fontsource-variable/inter';
 	import '@fontsource-variable/source-serif-4';
 	import '../app.css';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import favicon from '#lib/assets/favicon.svg';
+	import Tagline from '#lib/components/listings/Tagline.svelte';
+	import TrackerTrail from '#lib/components/TrackerTrail.svelte';
 	import { formatDate } from '#lib/text/format.ts';
 	import { messages as m } from '#lib/text/messages.ts';
+	import { isTrackerPage } from '#lib/trackers.ts';
 	import type { LayoutProps } from './$types';
 
 	let { data, children }: LayoutProps = $props();
 
 	const builtOn = $derived(formatDate(data.build.builtAt));
 
+	// Each section opens its listing page, and is marked as the current one on
+	// that page and on every page within it. "Ideas" joins them with the
+	// ideas pages, built when the first idea is written.
+	const within = (address: string) => (pathname: string) =>
+		pathname === address || pathname.startsWith(`${address}/`);
 	const sections = [
-		{ label: m.governments, href: resolve('/governments') },
-		{ label: m.functions, href: resolve('/functions') },
-		{ label: m.compare, href: resolve('/compare') },
-		{ label: m.ridings, href: resolve('/ridings') },
-		{ label: m.announcements, href: resolve('/announcements') },
-		{ label: m.methodology, href: resolve('/methodology') }
+		{ label: m.nav.stories, href: resolve('/stories'), current: within('/stories') },
+		{ label: m.nav.claims, href: resolve('/claims'), current: within('/claims') },
+		{ label: m.nav.trackers, href: resolve('/trackers'), current: isTrackerPage },
+		{ label: m.nav.about, href: resolve('/about'), current: within('/about') }
 	];
+	const onHome = $derived(page.url.pathname === '/');
 </script>
 
 <svelte:head>
@@ -57,6 +64,9 @@
 	</div>
 
 	<a class="site-name" href={resolve('/')}>{m.siteName}</a>
+	{#if onHome}
+		<Tagline title={m.tagline.title} subtitle={m.tagline.subtitle} />
+	{/if}
 
 	<nav aria-label={m.mainNavigation}>
 		<ul>
@@ -64,8 +74,11 @@
 				<li>
 					<a
 						href={section.href}
-						aria-current={page.url.pathname.startsWith(section.href) ? 'page' : undefined}
-						>{section.label}</a
+						aria-current={page.url.pathname === section.href
+							? 'page'
+							: section.current(page.url.pathname)
+								? 'true'
+								: undefined}>{section.label}</a
 					>
 				</li>
 			{/each}
@@ -74,13 +87,15 @@
 </header>
 
 <main id="main">
+	<!-- On tracker pages: the way back to the trackers, and how fresh the figures are. -->
+	<TrackerTrail pathname={page.url.pathname} builtAt={data.build.builtAt} />
 	{@render children()}
 </main>
 
 <footer>
 	<p>
 		{m.source} ·
-		<a href={resolve('/methodology')}>{m.sourceTables}</a> ·
+		<a href={`${resolve('/about')}#sources`}>{m.sourceTables}</a> ·
 		{m.dataBuilt}
 		{builtOn}
 	</p>
@@ -191,7 +206,7 @@
 	}
 
 	nav a:hover,
-	nav [aria-current='page'] {
+	nav [aria-current] {
 		text-decoration: underline;
 		text-decoration-color: var(--color-accent);
 		text-decoration-thickness: 2px;

@@ -13,7 +13,9 @@ const PHONE_PAGES = [
 	'/governments/federal',
 	'/governments/on',
 	'/functions/707',
-	'/methodology'
+	'/about',
+	'/where-the-money-goes',
+	'/stories/seventeen-years-of-spending'
 ];
 
 test('the skip link is the first thing a keyboard reaches and jumps to the content', async ({
@@ -51,7 +53,7 @@ for (const address of PHONE_PAGES) {
 }
 
 test('every chart has a text description', async ({ page }) => {
-	await page.goto('/', { waitUntil: 'networkidle' });
+	await page.goto('/where-the-money-goes', { waitUntil: 'networkidle' });
 	const charts = page.locator('[role="img"]');
 	expect(await charts.count()).toBeGreaterThan(0);
 	for (const label of await charts.evaluateAll((all) => all.map((chart) => chart.ariaLabel))) {
@@ -61,7 +63,7 @@ test('every chart has a text description', async ({ page }) => {
 
 test('CSV downloads work with the security policy in place', async ({ page }) => {
 	const errors = recordErrors(page);
-	await page.goto('/', { waitUntil: 'networkidle' });
+	await page.goto('/where-the-money-goes', { waitUntil: 'networkidle' });
 	const download = page.waitForEvent('download');
 	await page.getByRole('button', { name: 'Download CSV' }).first().click();
 	expect((await download).suggestedFilename()).toMatch(/\.csv$/);

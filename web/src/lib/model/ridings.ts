@@ -105,21 +105,16 @@ export function seatCounts(
 
 /**
  * Each party's own colour, the convention readers expect on election maps.
- * Parties without one here are grey. Colour is never the only clue: the legend,
- * labels and table name the party too.
+ * The colours are CSS variables (--party-<code> in app.css), with a shade for
+ * each mode, checked for contrast against that mode's page. Parties without
+ * one are grey. Colour is never the only clue: the legend, labels and table
+ * name the party too.
  */
-export const PARTY_COLOURS: Record<string, string> = {
-	liberal: '#d71920',
-	conservative: '#1a4782',
-	bloc: '#33b2cc',
-	ndp: '#f58220',
-	green: '#3d9b35',
-	ppc: '#4e2a84'
-};
-export const OTHER_PARTY_COLOUR = '#8c8c8c';
+export const PARTIES_WITH_COLOURS = ['liberal', 'conservative', 'bloc', 'ndp', 'green', 'ppc'];
+export const OTHER_PARTY_COLOUR = 'var(--party-other)';
 
 export function partyColour(code: string): string {
-	return PARTY_COLOURS[code] ?? OTHER_PARTY_COLOUR;
+	return PARTIES_WITH_COLOURS.includes(code) ? `var(--party-${code})` : OTHER_PARTY_COLOUR;
 }
 
 /** A party's short name, e.g. "NDP". */

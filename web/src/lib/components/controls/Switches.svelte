@@ -14,12 +14,12 @@
 </div>
 
 <style>
+	/* Between two thin rules, like a newspaper's standfirst, rather than in a box. */
 	.switches {
 		margin: var(--space-m) 0;
-		padding: var(--space-s) var(--space-m);
-		background: var(--color-surface);
-		border: 1px solid var(--color-border);
-		border-radius: var(--radius);
+		padding: var(--space-s) 0;
+		border-top: 1px solid var(--color-rule);
+		border-bottom: 1px solid var(--color-rule);
 	}
 
 	.note {

@@ -28,12 +28,15 @@ export const BAR_COLOUR = LINE_COLOURS[0];
 export const HIGHLIGHT_COLOUR = '#8f5500';
 // Fills that should look like the page itself, such as the inside of a dot.
 export const PAGE_COLOUR = '#faf8f3';
+// The "everything else" in a chart, drawn behind the series that matter.
+export const CHART_GREY = '#c9c3b8';
 
 // Each colour charts are drawn with, and the CSS variable it becomes.
 const COLOUR_VARIABLES: Record<string, string> = {
 	...Object.fromEntries(LINE_COLOURS.map((colour, i) => [colour, `--series-${i + 1}`])),
 	[HIGHLIGHT_COLOUR]: '--color-accent',
-	[PAGE_COLOUR]: '--color-background'
+	[PAGE_COLOUR]: '--color-background',
+	[CHART_GREY]: '--color-chart-grey'
 };
 
 // Charts are drawn at this width and scale down to fit narrower screens.
@@ -57,12 +60,18 @@ export function drawChart(options: Plot.PlotOptions): string {
 	return followMode(chart.outerHTML);
 }
 
+/** A chart colour as CSS that follows the mode, e.g. "var(--series-1)", for keys beside charts. */
+export function modeColour(colour: string): string {
+	const variable = COLOUR_VARIABLES[colour.toLowerCase()];
+	return variable ? `var(${variable})` : colour;
+}
+
 /** Swaps each colour the chart was drawn with for its CSS variable. */
 function followMode(markup: string): string {
-	return markup.replace(/(fill|stroke)="(#[0-9a-f]{6})"/gi, (whole, attribute, colour) => {
-		const variable = COLOUR_VARIABLES[colour.toLowerCase()];
-		return variable ? `${attribute}="var(${variable})"` : whole;
-	});
+	return markup.replace(
+		/(fill|stroke)="(#[0-9a-f]{6})"/gi,
+		(_, attribute, colour) => `${attribute}="${modeColour(colour)}"`
+	);
 }
 
 /**

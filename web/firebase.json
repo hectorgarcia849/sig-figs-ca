@@ -24,7 +24,7 @@
 				"headers": [{ "key": "Cache-Control", "value": "public, max-age=31536000, immutable" }]
 			},
 			{
-				"source": "{/,/governments{,/**},/functions{,/**},/compare,/ridings,/announcements,/methodology,/privacy,/404,/*.json,/*.xml,/*.txt,/data/**}",
+				"source": "{/,/where-the-money-goes,/governments{,/**},/functions{,/**},/compare,/ridings,/announcements,/about,/privacy,/trackers,/stories{,/**},/ideas{,/**},/claims{,/**},/404,/*.json,/*.xml,/*.txt,/data/**}",
 				"headers": [{ "key": "Cache-Control", "value": "public, max-age=300" }]
 			}
 		]

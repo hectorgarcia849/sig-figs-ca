@@ -9,7 +9,7 @@ import type { Line } from './figures.ts';
 import { revisionMark } from './figures.ts';
 import { fiscalYearLabel, formatMeasure } from '#lib/text/format.ts';
 import type { Measure } from '#lib/model/measures.ts';
-import { CHART_WIDTH, LINE_COLOURS, PAGE_COLOUR } from './draw.ts';
+import { CHART_WIDTH, HIGHLIGHT_COLOUR, LINE_COLOURS, PAGE_COLOUR } from './draw.ts';
 
 const HEIGHT = 320;
 const MARGIN_LEFT = 80; // room for labels such as "$1,137.1B"
@@ -47,7 +47,8 @@ export function trendChart(
 	const flagged = points.filter((point) => point.mark);
 	const describe = (point: Point) =>
 		`${point.line}, ${fiscalYearLabel(point.year)}: ${formatMeasure(measure, point.value)}`;
-	const colour = lines.length > 1 ? 'line' : LINE_COLOURS[0];
+	// One line is drawn in the accent colour; several get the series colours.
+	const colour = lines.length > 1 ? 'line' : HIGHLIGHT_COLOUR;
 
 	return {
 		width,

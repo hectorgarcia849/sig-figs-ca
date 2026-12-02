@@ -133,7 +133,7 @@ describe('seat counts', () => {
 
 describe('party colours', () => {
 	it('use the party colour, or grey for parties without one', () => {
-		expect(partyColour('ndp')).toBe('#f58220');
+		expect(partyColour('ndp')).toBe('var(--party-ndp)');
 		expect(partyColour('rhinoceros')).toBe(OTHER_PARTY_COLOUR);
 	});
 });

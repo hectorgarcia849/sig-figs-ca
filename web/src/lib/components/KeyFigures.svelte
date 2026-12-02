@@ -35,10 +35,10 @@
 		margin: var(--space-m) 0 var(--space-l);
 	}
 
+	/* Each figure under a rule, newspaper-style, rather than in a box. */
 	.figure {
-		padding: var(--space-m);
-		background: var(--color-surface);
-		border-radius: var(--radius);
+		padding-top: var(--space-s);
+		border-top: 2px solid var(--color-text);
 	}
 
 	dt {
@@ -51,8 +51,10 @@
 	}
 
 	.value {
-		font-size: 1.75rem;
-		font-weight: 700;
+		font-family: var(--font-serif);
+		font-size: 2rem;
+		font-weight: 600;
+		line-height: 1.2;
 		font-variant-numeric: tabular-nums;
 	}
 

@@ -1,4 +1,4 @@
-// Home: Canada combined (all governments, each dollar counted once), and who spends it.
+// Where the money goes: Canada combined (all governments, each dollar counted once), and who spends it.
 import { functionIds, readSpending } from '#lib/server/data.ts';
 import { spendingSeries } from '#lib/server/series.ts';
 import type { PageServerLoad } from './$types';

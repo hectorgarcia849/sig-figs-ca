@@ -23,6 +23,16 @@ for (const address of ADDRESSES) {
 		await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
 		expect(await blockingAccessibilityProblems(page)).toEqual([]);
 		await page.evaluate(() => (document.documentElement.dataset.theme = 'light'));
+		// Let colours that fade (such as a story's step cards) reach the light ones.
+		// Only fades: a blinking cursor never finishes.
+		await page.evaluate(() =>
+			Promise.all(
+				document
+					.getAnimations()
+					.filter((animation) => animation instanceof CSSTransition)
+					.map((animation) => animation.finished.catch(() => undefined))
+			)
+		);
 		expect(await blockingAccessibilityProblems(page)).toEqual([]);
 
 		await expect(page.locator('html')).toHaveAttribute('lang', 'en');

@@ -1,5 +1,5 @@
 <script lang="ts">
-	// Home: what all governments in Canada spend, counting each dollar once.
+	// Where the money goes: what all governments in Canada spend, counting each dollar once.
 	import { resolve } from '$app/paths';
 	import { choices } from '#lib/state/choices.svelte.ts';
 	import KeyFigures from '#lib/components/KeyFigures.svelte';
@@ -42,12 +42,12 @@
 </script>
 
 <svelte:head>
-	<title>{m.homeTitle} | {m.siteName}</title>
+	<title>{m.whereMoneyGoesTitle} | {m.siteName}</title>
 	<meta name="description" content={m.siteDescription} />
 </svelte:head>
 
-<h1>{m.homeTitle}</h1>
-<p class="intro">{m.homeIntro}</p>
+<h1>{m.whereMoneyGoesTitle}</h1>
+<p class="intro">{m.whereMoneyGoesIntro}</p>
 
 <Switches>
 	<MeasureChoice value={measure} onchange={(value) => (choices.measure = value)} />
