@@ -95,6 +95,8 @@
 <footer>
 	<p>
 		{m.source} ·
+		<!-- A resolved page address, with the anchor of its sources section added. -->
+		<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -->
 		<a href={`${resolve('/about')}#sources`}>{m.sourceTables}</a> ·
 		{m.dataBuilt}
 		{builtOn}

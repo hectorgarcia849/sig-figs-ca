@@ -193,7 +193,7 @@
 		{#each days as day (day.day)}
 			<section>
 				<h2>{formatDate(day.day)}</h2>
-				<ul>
+				<ul class="announcements">
 					{#each day.announcements as announcement (announcement.link)}
 						<li>
 							<!-- A link to the announcement on Canada.ca, not a page of this site. -->

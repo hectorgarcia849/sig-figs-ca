@@ -12,6 +12,12 @@
 	const tracker = $derived(trackerOf(pathname));
 	// On a tracker's own page the trail stops at "Trackers"; below it, it names the tracker too.
 	const onSubPage = $derived(tracker !== undefined && pathname !== tracker.address);
+	// e.g. "Updated with each Statistics Canada release · Data built November 24, 2026".
+	const freshness = $derived(
+		tracker?.showsDataDate
+			? `${tracker.text.updated} · ${m.dataBuilt} ${formatDate(builtAt)}`
+			: tracker?.text.updated
+	);
 </script>
 
 {#if tracker}
@@ -24,10 +30,7 @@
 				{/if}
 			</ol>
 		</nav>
-		<p class="updated">
-			{tracker.text.updated}{#if tracker.showsDataDate}
-				{' · '}{m.dataBuilt} {formatDate(builtAt)}{/if}
-		</p>
+		<p class="updated">{freshness}</p>
 	</div>
 {/if}
 

@@ -10,7 +10,7 @@
 import { geoIdentity, geoPath } from 'd3-geo';
 import { feature } from 'topojson-client';
 import { presimplify, quantile, simplify } from 'topojson-simplify';
-import type { GeometryCollection, Topology } from 'topojson-specification';
+import type { GeometryCollection } from 'topojson-specification';
 import { HIGHLIGHT_COLOUR, LINE_COLOURS } from '#lib/charts/draw.ts';
 import { DEFAULT_GOVERNMENTS } from '#lib/model/compare.ts';
 import { provincesAndTerritories } from '#lib/model/governments.ts';

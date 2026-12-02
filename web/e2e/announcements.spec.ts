@@ -16,6 +16,8 @@ const items: { published_date: string }[] = JSON.parse(
 const months = [...new Set(items.map((item) => item.published_date.slice(0, 7)))].sort().reverse();
 
 const count = (page: Page) => page.locator('p.count');
+// The announcements themselves, not the trail or other lists on the page.
+const listed = (page: Page, inside = '') => page.locator(`ul.announcements > li${inside}`);
 
 test('a build without news says there are no announcements yet', async ({ page }) => {
 	test.skip(months.length > 0, 'This build has news.');
@@ -33,11 +35,11 @@ test.describe('with news', () => {
 
 		await page.getByLabel('Month').selectOption(months[1]);
 		await expect(page).toHaveURL(new RegExp(`\\?month=${months[1]}$`));
-		await expect(page.locator('main li').first()).toBeVisible();
+		await expect(listed(page).first()).toBeVisible();
 
 		await page.getByLabel('Type').selectOption('backgrounders');
 		await expect(page).toHaveURL(new RegExp(`\\?month=${months[1]}&type=backgrounders$`));
-		for (const details of await page.locator('main li .details').allInnerTexts()) {
+		for (const details of await listed(page, ' .details').allInnerTexts()) {
 			expect(details).toMatch(/^Backgrounder ·/);
 		}
 		expect(await blockingAccessibilityProblems(page)).toEqual([]);
@@ -61,14 +63,14 @@ test.describe('with news', () => {
 		await expect(page.getByText('No announcements match these choices.')).toBeVisible();
 		await page.getByRole('button', { name: 'Show every announcement this month' }).click();
 		await expect(page).toHaveURL(/\/announcements$/);
-		await expect(page.locator('main li').first()).toBeVisible();
+		await expect(listed(page).first()).toBeVisible();
 	});
 
 	test('every title links to Canada.ca', async ({ page }) => {
 		await page.goto('/announcements', { waitUntil: 'networkidle' });
-		for (const href of await page
-			.locator('main li > a')
-			.evaluateAll((links) => links.map((link) => link.getAttribute('href')))) {
+		for (const href of await listed(page, ' > a').evaluateAll((links) =>
+			links.map((link) => link.getAttribute('href'))
+		)) {
 			expect(href).toMatch(/^https:\/\/www\.canada\.ca\//);
 		}
 	});
