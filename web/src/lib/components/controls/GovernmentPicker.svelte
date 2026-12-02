@@ -12,23 +12,21 @@
 	// once that many are, the others are greyed out and a note says why.
 	// Chosen governments keep the order they were picked in, so adding one
 	// never changes the colours of those already on the chart.
-	import { messages, type Language } from '#lib/i18n/index.ts';
+	import { messages } from '#lib/text/messages.ts';
 
 	let {
-		lang,
 		groups,
 		chosen,
 		max,
 		onchange
 	}: {
-		lang: Language;
 		groups: GovernmentGroup[];
 		chosen: string[];
 		max: number;
 		onchange: (codes: string[]) => void;
 	} = $props();
 
-	const m = $derived(messages(lang));
+	const m = messages;
 	const full = $derived(chosen.length >= max);
 	const limitId = $props.id();
 

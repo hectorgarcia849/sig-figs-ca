@@ -1,89 +1,76 @@
 <script lang="ts">
-	// The frame around every page in a language: header with navigation and the
-	// language switch, the page itself, and a footer naming the source.
+	// The frame around every page: site-wide styles, fonts and icon, the
+	// masthead with the light/dark switch and navigation, the page itself, and a
+	// footer naming the source.
+	import '@fontsource-variable/inter';
+	import '@fontsource-variable/source-serif-4';
+	import '../app.css';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
-	import LanguageLinks from '#lib/components/LanguageLinks.svelte';
-	import { addressInOtherLanguage, LOCALES, messages, otherLanguage } from '#lib/i18n/index.ts';
-	import type { Path } from '$app/types';
+	import favicon from '#lib/assets/favicon.svg';
+	import { formatDate } from '#lib/text/format.ts';
+	import { messages as m } from '#lib/text/messages.ts';
 	import type { LayoutProps } from './$types';
 
 	let { data, children }: LayoutProps = $props();
 
-	const m = $derived(messages(data.lang));
-	const other = $derived(otherLanguage(data.lang));
-	const builtOn = $derived(
-		new Intl.DateTimeFormat(LOCALES[data.lang], { dateStyle: 'long', timeZone: 'UTC' }).format(
-			new Date(`${data.build.builtAt}Z`)
-		)
-	);
+	const builtOn = $derived(formatDate(data.build.builtAt));
 
-	// Built pages already carry <html lang> (see hooks.server.ts). This keeps it
-	// right when the language switch is used without a full page load.
-	$effect(() => {
-		document.documentElement.lang = data.lang;
-	});
-
-	// The same page in the other language: /en/governments/on <-> /fr/governments/on.
-	const otherLanguageAddress = $derived(
-		resolve(addressInOtherLanguage(page.url.pathname, data.lang) as Path)
-	);
-	// On Compare, Ridings and Announcements, the address's query holds the choices, so the
-	// language switch keeps them. Read only in the browser: built pages have no query.
-	// (A $derived would read the query while pages are built, which SvelteKit forbids.)
-	// eslint-disable-next-line svelte/prefer-writable-derived
-	let query = $state('');
-	$effect(() => {
-		query = page.url.search;
-	});
-
-	const addresses = $derived({
-		[data.lang]: page.url.pathname,
-		[other]: otherLanguageAddress
-	} as Record<typeof data.lang, string>);
-
-	const sections = $derived([
-		{ label: m.governments, href: resolve('/[lang=lang]/governments', { lang: data.lang }) },
-		{ label: m.functions, href: resolve('/[lang=lang]/functions', { lang: data.lang }) },
-		{ label: m.compare, href: resolve('/[lang=lang]/compare', { lang: data.lang }) },
-		{ label: m.ridings, href: resolve('/[lang=lang]/ridings', { lang: data.lang }) },
-		{
-			label: m.announcements,
-			href: resolve('/[lang=lang]/announcements', { lang: data.lang })
-		},
-		{ label: m.methodology, href: resolve('/[lang=lang]/methodology', { lang: data.lang }) }
-	]);
+	const sections = [
+		{ label: m.governments, href: resolve('/governments') },
+		{ label: m.functions, href: resolve('/functions') },
+		{ label: m.compare, href: resolve('/compare') },
+		{ label: m.ridings, href: resolve('/ridings') },
+		{ label: m.announcements, href: resolve('/announcements') },
+		{ label: m.methodology, href: resolve('/methodology') }
+	];
 </script>
 
-<LanguageLinks
-	siteUrl={data.siteUrl}
-	address={page.url.pathname}
-	{addresses}
-	includeWelcomePage={page.url.pathname === `/${data.lang}`}
-/>
+<svelte:head>
+	<link rel="icon" href={favicon} />
+	<!-- The page's official full address, for search engines. -->
+	<link rel="canonical" href={data.siteUrl + page.url.pathname} />
+</svelte:head>
 
 <a class="skip-link" href="#main">{m.skipToContent}</a>
 
 <header>
-	<div class="bar">
-		<a class="site-name" href={resolve('/[lang=lang]', { lang: data.lang })}>{m.siteName}</a>
-		<nav aria-label={m.mainNavigation}>
-			<ul>
-				{#each sections as section (section.href)}
-					<li>
-						<a
-							href={section.href}
-							aria-current={page.url.pathname.startsWith(section.href) ? 'page' : undefined}
-							>{section.label}</a
-						>
-					</li>
-				{/each}
-			</ul>
-		</nav>
-		<!-- Resolved above, plus the query on Compare. -->
-		<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -->
-		<a lang={other} hreflang={other} href={otherLanguageAddress + query}>{m.otherLanguageName}</a>
+	<div class="top">
+		<!-- Works through static/theme.js, so it also works on pages with no other script. -->
+		<button type="button" class="mode-switch" data-mode-switch>
+			<span class="to-light">
+				<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
+					<circle cx="12" cy="12" r="4.5" />
+					<path
+						d="M12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22M4.9 4.9l1.8 1.8M17.3 17.3l1.8 1.8M4.9 19.1l1.8-1.8M17.3 6.7l1.8-1.8"
+					/>
+				</svg>
+				{m.switchToLight}
+			</span>
+			<span class="to-dark">
+				<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
+					<path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5Z" />
+				</svg>
+				{m.switchToDark}
+			</span>
+		</button>
 	</div>
+
+	<a class="site-name" href={resolve('/')}>{m.siteName}</a>
+
+	<nav aria-label={m.mainNavigation}>
+		<ul>
+			{#each sections as section (section.href)}
+				<li>
+					<a
+						href={section.href}
+						aria-current={page.url.pathname.startsWith(section.href) ? 'page' : undefined}
+						>{section.label}</a
+					>
+				</li>
+			{/each}
+		</ul>
+	</nav>
 </header>
 
 <main id="main">
@@ -93,7 +80,7 @@
 <footer>
 	<p>
 		{m.source} ·
-		<a href={resolve('/[lang=lang]/methodology', { lang: data.lang })}>{m.sourceTables}</a> ·
+		<a href={resolve('/methodology')}>{m.sourceTables}</a> ·
 		{m.dataBuilt}
 		{builtOn}
 	</p>
@@ -101,7 +88,7 @@
 		<!-- An external link, not a page of this site. -->
 		<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -->
 		<a href={m.licenceUrl}>{m.licence}</a> ·
-		<a href={resolve('/[lang=lang]/privacy', { lang: data.lang })}>{m.privacy}</a>
+		<a href={resolve('/privacy')}>{m.privacy}</a>
 	</p>
 </footer>
 
@@ -118,47 +105,108 @@
 		top: var(--space-s);
 	}
 
-	header {
-		border-bottom: 1px solid var(--color-border);
-	}
-
-	.bar,
+	header,
 	main,
 	footer {
 		max-width: var(--page-width);
 		margin: 0 auto;
-		padding: var(--space-m);
+		padding: 0 var(--space-m);
 	}
 
-	.bar {
+	header {
+		text-align: center;
+	}
+
+	.top {
 		display: flex;
-		flex-wrap: wrap;
+		justify-content: flex-end;
+		padding: var(--space-s) 0;
+	}
+
+	.mode-switch {
+		display: inline-flex;
 		align-items: center;
-		gap: var(--space-m);
+		padding: var(--space-xs) var(--space-m);
+		border: 1px solid var(--color-border);
+		border-radius: 999px;
+		background: transparent;
+		font-size: 0.875rem;
+		cursor: pointer;
+	}
+
+	.mode-switch span {
+		display: inline-flex;
+		align-items: center;
+		gap: var(--space-s);
+	}
+
+	.mode-switch svg {
+		fill: none;
+		stroke: currentColor;
+		stroke-width: 2;
+		stroke-linecap: round;
+		stroke-linejoin: round;
+	}
+
+	/* The switch names the mode it switches to. Without a script it cannot
+	   work, so it is hidden (theme.js always sets data-theme). */
+	:global(:root:not([data-theme])) .mode-switch,
+	:global(:root[data-theme='dark']) .to-dark,
+	:global(:root[data-theme='light']) .to-light {
+		display: none;
 	}
 
 	.site-name {
-		font-weight: 700;
+		display: inline-block;
+		margin-top: var(--space-s);
+		font-family: var(--font-serif);
+		font-size: clamp(2.25rem, 6vw, 3.5rem);
+		font-weight: 600;
+		line-height: 1;
+		letter-spacing: -0.01em;
 		color: var(--color-text);
 		text-decoration: none;
-		margin-right: auto;
+	}
+
+	nav {
+		margin-top: var(--space-m);
+		border-bottom: 1px solid var(--color-text);
 	}
 
 	nav ul {
 		display: flex;
 		flex-wrap: wrap;
-		gap: var(--space-m);
-		list-style: none;
+		justify-content: center;
+		gap: var(--space-s) clamp(1rem, 3vw, 2.5rem);
 		margin: 0;
-		padding: 0;
+		padding: var(--space-m) 0;
+		list-style: none;
 	}
 
-	[aria-current='page'] {
+	nav a {
+		color: var(--color-text);
+		font-size: 0.9375rem;
 		font-weight: 700;
+		text-decoration: none;
+	}
+
+	nav a:hover,
+	nav [aria-current='page'] {
+		text-decoration: underline;
+		text-decoration-color: var(--color-accent);
+		text-decoration-thickness: 2px;
+		text-underline-offset: 0.4em;
+	}
+
+	main {
+		padding-top: var(--space-m);
+		padding-bottom: var(--space-xl);
 	}
 
 	footer {
-		border-top: 1px solid var(--color-border);
+		border-top: 1px solid var(--color-rule);
+		padding-top: var(--space-m);
+		padding-bottom: var(--space-l);
 		color: var(--color-muted);
 		font-size: 0.875rem;
 	}

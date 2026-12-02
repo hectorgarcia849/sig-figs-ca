@@ -40,6 +40,8 @@
 	.chart :global(svg) {
 		max-width: 100%;
 		height: auto;
+		/* Plot draws a halo of this colour behind text, white by default. */
+		--plot-background: var(--color-background);
 	}
 
 	/* The colour key above charts with several lines (Plot draws it at 10px). */

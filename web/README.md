@@ -1,7 +1,7 @@
 # web: the public site
 
 A SvelteKit site, built ahead of time into plain HTML files (one per address,
-in English and French), with the data each page needs built into it. After the
+in English), with the data each page needs built into it. After the
 first page loads, it behaves like a single-page app: links and switches update
 the page without a full reload.
 
@@ -64,8 +64,7 @@ pnpm comes with Node: turn it on once with `corepack enable pnpm`.
 `pnpm test:e2e` serves `build/` on port 4174 and opens it in Chromium
 (Playwright). It checks every page in the sitemap: no console errors (a script
 blocked by the security policy shows up as one), no serious or critical
-accessibility problems (axe), a canonical link, and links to the same page in
-the other language. It also checks the skip link and switches by keyboard,
+accessibility problems (axe), and a canonical link. It also checks the skip link and switches by keyboard,
 phone-width layout, chart descriptions, CSV downloads, the "page not found"
 page and `build.json`. Install the browser once with
 `pnpm exec playwright install chromium`.
@@ -80,8 +79,7 @@ five minutes for pages and data files, so a release shows up quickly).
 The full address the site is published at is given at build time as
 `SITE_URL` (the deploy script takes it from Terraform; local builds use
 http://localhost:4173). Pages use it for the links search engines read: each
-page's canonical address and the same page in the other language (hreflang),
-`sitemap.xml` and `robots.txt`.
+page's canonical address, `sitemap.xml` and `robots.txt`.
 
 Every page carries a content security policy (set in `vite.config.ts`): only
 the site's own scripts run. `build.json` names the approved build the site
@@ -123,34 +121,34 @@ src/
       titles.ts            chart titles that state the main point (facts only, never judgments)
       csv.ts               writing and downloading CSV files
       draw.ts, trend.ts, ranking.ts   drawing trend and ranking charts (Observable Plot)
-    i18n/
-      en.ts, fr.ts         interface text
-      index.ts             language helpers
-      format.ts            numbers, years and dates in Canadian English and French
+    text/
+      messages.ts          interface text
+      format.ts            numbers, years and dates in Canadian English
     server/                runs only at build time
       data.ts              reads web/data/
       series.ts            turns exported rows into series
       pages.ts             every page address, for the sitemap
       compare.ts           Compare's data files: total spending, and one per function
-    components/            KeyFigures; SpendingOverview (key figures and charts for one government);
-                           LanguageLinks (canonical and hreflang links for search engines)
+    components/            KeyFigures; SpendingOverview (key figures and charts for one government)
       charts/              ChartFigure, Chart, DataTable
       controls/            the switches: measure, year, any choice of a few; on Compare, the
                            government checkboxes and the "spending on" list
     state/choices.svelte.ts   switch settings kept while browsing from page to page
-    content/               long text, one file per language (methodology, privacy)
+    content/               long text (methodology, privacy)
   routes/
-    +page.svelte           /  the bilingual welcome page
-    [lang=lang]/           every page in one language: /en/... and /fr/...
-      governments/[code]/  one page per government
-      functions/[id]/      one page per function of government
-      compare/             governments side by side; the choices live in the address
-      methodology/         methodology, sources and licences
-      privacy/             what the site does with visitors' information
-    404/                   "page not found" in both languages, built as 404.html
+    +layout.svelte         the frame around every page: header, navigation, footer
+    +page.svelte           /  the home page: Canada combined
+    governments/[code]/    one page per government
+    functions/[id]/        one page per function of government
+    compare/               governments side by side; the choices live in the address
+    ridings/               federal ridings and election results
+    announcements/         Government of Canada announcements
+    methodology/           methodology, sources and licences
+    privacy/               what the site does with visitors' information
+    404/                   "page not found", built as 404.html
     sitemap.xml/, robots.txt/, build.json/   files built with the site
     data/compare/[file].json/   Compare's data files (/data/compare/total.json, /707.json, ...)
 ```
 
 Imports from `src/lib` are written `#lib/...` with the file's extension, e.g.
-`#lib/i18n/index.ts`: Node loads some of these files directly while building.
+`#lib/text/format.ts`: Node loads some of these files directly while building.

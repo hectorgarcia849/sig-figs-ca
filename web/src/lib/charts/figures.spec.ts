@@ -43,7 +43,7 @@ describe('bars and tables', () => {
 	});
 
 	it('writes a trend as a table, newest year first, with marks', () => {
-		const table = trendTable(LINES, YEARS, 'amount', 'en');
+		const table = trendTable(LINES, YEARS, 'amount');
 		expect(table.columns).toEqual(['Fiscal year', 'Health', 'Education']);
 		expect(table.rows[0]).toEqual({
 			header: '2024-25',
@@ -56,25 +56,25 @@ describe('bars and tables', () => {
 	});
 
 	it('writes the change between two years: percent for money, points for share of GDP', () => {
-		const table = changeTable(LINES, YEARS, 0, 2, 'Function', 'amount', 'en');
+		const table = changeTable(LINES, YEARS, 0, 2, 'Function', 'amount');
 		expect(table.columns).toEqual(['Function', '2022-23', '2024-25', 'Change']);
 		expect(table.rows[0]).toEqual({
 			header: 'Health',
 			cells: [{ text: '$80.0B' }, { text: '$92.3B', mark: 'p' }, { text: '+15.4%' }]
 		});
-		const shares = changeTable(LINES, YEARS, 0, 2, 'Function', 'percent_of_gdp', 'en');
+		const shares = changeTable(LINES, YEARS, 0, 2, 'Function', 'percent_of_gdp');
 		expect(shares.rows[0].cells[2].text).toBe('0.0 percentage points');
 	});
 
 	it('has no change where a year has no figure', () => {
-		const table = changeTable(LINES, YEARS, 1, 2, 'Function', 'amount', 'en');
+		const table = changeTable(LINES, YEARS, 1, 2, 'Function', 'amount');
 		expect(table.rows[1].cells[2]).toEqual({ text: 'no figure' });
 	});
 });
 
 describe('CSV and notes', () => {
 	it('lists exact figures with their source table and vector', () => {
-		const rows = figuresCsv(LINES, YEARS, 'Function', 'amount', 'en', SOURCES);
+		const rows = figuresCsv(LINES, YEARS, 'Function', 'amount', SOURCES);
 		expect(rows[0]).toEqual([
 			'Fiscal year',
 			'Function',
@@ -88,13 +88,13 @@ describe('CSV and notes', () => {
 	});
 
 	it('explains real dollars and part-year GDP', () => {
-		expect(measureNotes(LINES, YEARS, [0, 1, 2], 'amount_real', 2024, 'en')).toEqual([
+		expect(measureNotes(LINES, YEARS, [0, 1, 2], 'amount_real', 2024)).toEqual([
 			"In 2024-25 dollars, adjusted for inflation with each government's own consumer price index."
 		]);
-		const gdpNotes = measureNotes(LINES, YEARS, [2], 'percent_of_gdp', 2024, 'en');
+		const gdpNotes = measureNotes(LINES, YEARS, [2], 'percent_of_gdp', 2024);
 		expect(gdpNotes).toHaveLength(1);
 		expect(gdpNotes[0]).toContain('2024-25');
-		expect(measureNotes(LINES, YEARS, [0], 'percent_of_gdp', 2024, 'en')).toEqual([]);
+		expect(measureNotes(LINES, YEARS, [0], 'percent_of_gdp', 2024)).toEqual([]);
 	});
 });
 
@@ -105,22 +105,22 @@ describe('drawing charts while pages are built', () => {
 	});
 
 	it('draws a trend chart with a legend, marks and hover text', () => {
-		const markup = drawChart(trendChart(LINES, YEARS, 'amount', 'fr'));
+		const markup = drawChart(trendChart(LINES, YEARS, 'amount'));
 		expect(markup).toContain('<svg');
 		expect(markup).toContain('Health'); // in the legend
-		expect(markup).toContain('<title>Health, 2024-2025: 92,3&#160;G$</title>');
-		expect(markup).toContain('>50&#160;G$<'); // axis labels drop ",0"
+		expect(markup).toContain('<title>Health, 2024-25: $92.3B</title>');
+		expect(markup).toContain('>$50B<'); // axis labels drop ".0"
 	});
 
 	it('draws a ranking chart with each figure after its bar', () => {
-		const markup = drawChart(rankingChart(barsAt(LINES, 2, 'amount'), 'amount', 'en'));
+		const markup = drawChart(rankingChart(barsAt(LINES, 2, 'amount'), 'amount'));
 		expect(markup).toContain('$92.3B p');
 		expect(markup).toContain('$52.7B p');
 	});
 
 	it('leaves out Plot’s names for chart parts (the chart is described as a whole)', () => {
-		expect(drawChart(trendChart(LINES, YEARS, 'amount', 'en'))).not.toContain('aria-label');
-		expect(drawChart(rankingChart(barsAt(LINES, 2, 'amount'), 'amount', 'en'))).not.toContain(
+		expect(drawChart(trendChart(LINES, YEARS, 'amount'))).not.toContain('aria-label');
+		expect(drawChart(rankingChart(barsAt(LINES, 2, 'amount'), 'amount'))).not.toContain(
 			'aria-label'
 		);
 	});

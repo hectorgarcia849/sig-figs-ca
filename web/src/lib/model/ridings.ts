@@ -6,7 +6,6 @@
  *   - finding ridings by name, ignoring accents, dashes and capitals
  *   - the choices in the address: the selected riding, the party and province filters
  */
-import type { Language } from '#lib/i18n/index.ts';
 import type {
 	Election,
 	ElectionCandidate,
@@ -123,10 +122,10 @@ export function partyColour(code: string): string {
 	return PARTY_COLOURS[code] ?? OTHER_PARTY_COLOUR;
 }
 
-/** A party's short name in one language, e.g. "NDP" or "NPD". */
-export function partyShortName(party: Party | undefined, code: string, lang: Language): string {
+/** A party's short name, e.g. "NDP". */
+export function partyShortName(party: Party | undefined, code: string): string {
 	if (!party) return code;
-	return lang === 'en' ? party.short_en : party.short_fr;
+	return party.short_en;
 }
 
 // --- Finding ridings by name ----------------------------------------------------
@@ -152,7 +151,6 @@ export function searchKey(text: string): string {
 export function searchRidings(
 	summaries: RidingSummary[],
 	search: string,
-	lang: Language,
 	limit = 8
 ): RidingSummary[] {
 	const wanted = searchKey(search);
@@ -170,9 +168,9 @@ export function searchRidings(
 		const startsWith = keys.some((key) => key.startsWith(wanted) || key.includes(` ${wanted}`));
 		return [{ summary, rank: startsWith ? 0 : 1 }];
 	});
-	const name = (summary: RidingSummary) => (lang === 'en' ? summary.name_en : summary.name_fr);
+	const name = (summary: RidingSummary) => summary.name_en;
 	return ranked
-		.sort((a, b) => a.rank - b.rank || name(a.summary).localeCompare(name(b.summary), lang))
+		.sort((a, b) => a.rank - b.rank || name(a.summary).localeCompare(name(b.summary)))
 		.slice(0, limit)
 		.map((each) => each.summary);
 }

@@ -1,7 +1,6 @@
 // One government's page: the federal government, or a province or territory.
 import { error } from '@sveltejs/kit';
 import { FEDERAL, governmentCodes } from '#lib/model/governments.ts';
-import { LANGUAGES } from '#lib/i18n/index.ts';
 import {
 	functionIds,
 	readJurisdictions,
@@ -11,9 +10,9 @@ import {
 import { municipalSeries, spendingSeries } from '#lib/server/series.ts';
 import type { EntryGenerator, PageServerLoad } from './$types';
 
-// Every address to build: each language with each government.
+// Every address to build: one per government.
 export const entries: EntryGenerator = () =>
-	LANGUAGES.flatMap((lang) => governmentCodes(readJurisdictions()).map((code) => ({ lang, code })));
+	governmentCodes(readJurisdictions()).map((code) => ({ code }));
 
 export const load: PageServerLoad = async ({ params, parent }) => {
 	const { code } = params;

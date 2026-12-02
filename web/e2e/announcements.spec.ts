@@ -19,7 +19,7 @@ const count = (page: Page) => page.locator('p.count');
 
 test('a build without news says there are no announcements yet', async ({ page }) => {
 	test.skip(months.length > 0, 'This build has news.');
-	await page.goto('/en/announcements', { waitUntil: 'networkidle' });
+	await page.goto('/announcements', { waitUntil: 'networkidle' });
 	await expect(page.getByText('No announcements yet.')).toBeVisible();
 });
 
@@ -28,7 +28,7 @@ test.describe('with news', () => {
 
 	test('another month loads when chosen, and the choices go in the address', async ({ page }) => {
 		const errors = recordErrors(page);
-		await page.goto('/en/announcements', { waitUntil: 'networkidle' });
+		await page.goto('/announcements', { waitUntil: 'networkidle' });
 		await expect(count(page)).toHaveText(/ announcements? in /);
 
 		await page.getByLabel('Month').selectOption(months[1]);
@@ -45,7 +45,7 @@ test.describe('with news', () => {
 	});
 
 	test('choices in the address are applied when the page opens', async ({ page }) => {
-		await page.goto(`/en/announcements?month=${months[1]}&type=newsreleases`, {
+		await page.goto(`/announcements?month=${months[1]}&type=newsreleases`, {
 			waitUntil: 'networkidle'
 		});
 		await expect(page.getByLabel('Month')).toHaveValue(months[1]);
@@ -55,17 +55,17 @@ test.describe('with news', () => {
 	test('a department with no announcements that month offers to show them all', async ({
 		page
 	}) => {
-		await page.goto('/en/announcements?department=No%20such%20department', {
+		await page.goto('/announcements?department=No%20such%20department', {
 			waitUntil: 'networkidle'
 		});
 		await expect(page.getByText('No announcements match these choices.')).toBeVisible();
 		await page.getByRole('button', { name: 'Show every announcement this month' }).click();
-		await expect(page).toHaveURL(/\/en\/announcements$/);
+		await expect(page).toHaveURL(/\/announcements$/);
 		await expect(page.locator('main li').first()).toBeVisible();
 	});
 
 	test('every title links to Canada.ca', async ({ page }) => {
-		await page.goto('/en/announcements', { waitUntil: 'networkidle' });
+		await page.goto('/announcements', { waitUntil: 'networkidle' });
 		for (const href of await page
 			.locator('main li > a')
 			.evaluateAll((links) => links.map((link) => link.getAttribute('href')))) {

@@ -141,13 +141,11 @@ describe('party colours', () => {
 describe('finding ridings by name', () => {
 	it('ignores accents, dashes and capitals', () => {
 		expect(searchKey('Côte-Nord—Kawawachikamach')).toBe('cote nord kawawachikamach');
-		expect(searchRidings(SUMMARIES, 'cote nord', 'en').map((each) => each.code)).toEqual(['24021']);
+		expect(searchRidings(SUMMARIES, 'cote nord').map((each) => each.code)).toEqual(['24021']);
 	});
 
 	it('finds a renamed riding by its old name', () => {
-		expect(searchRidings(SUMMARIES, 'york centre', 'en').map((each) => each.code)).toEqual([
-			'35120'
-		]);
+		expect(searchRidings(SUMMARIES, 'york centre').map((each) => each.code)).toEqual(['35120']);
 	});
 
 	it('lists names with a word starting with the search first', () => {
@@ -156,11 +154,11 @@ describe('finding ridings by name', () => {
 			{ ...SUMMARIES[0], code: '2', name_en: 'Northwest Territories', name_fr: 'Territoires' },
 			{ ...SUMMARIES[0], code: '3', name_en: 'Abnorthville', name_fr: 'Abnorthville' }
 		];
-		expect(searchRidings(ridings, 'north', 'en').map((each) => each.code)).toEqual(['1', '2', '3']);
+		expect(searchRidings(ridings, 'north').map((each) => each.code)).toEqual(['1', '2', '3']);
 	});
 
 	it('finds nothing for an empty search', () => {
-		expect(searchRidings(SUMMARIES, '  ', 'en')).toEqual([]);
+		expect(searchRidings(SUMMARIES, '  ')).toEqual([]);
 	});
 });
 

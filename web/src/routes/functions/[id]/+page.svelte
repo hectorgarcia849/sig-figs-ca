@@ -27,15 +27,15 @@
 	} from '#lib/charts/figures.ts';
 	import { startingQuery } from '#lib/model/compare.ts';
 	import { CANADA } from '#lib/model/governments.ts';
-	import { messages } from '#lib/i18n/index.ts';
+	import { messages } from '#lib/text/messages.ts';
 	import { functionName, nameInView } from '#lib/model/names.ts';
 	import { highestPlaceTitle, largestPartTitle, provincesShareTitle } from '#lib/charts/titles.ts';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
 
-	const m = $derived(messages(data.lang));
-	const name = $derived(functionName(data.functions, data.id, data.lang));
+	const m = messages;
+	const name = $derived(functionName(data.functions, data.id));
 	// Per person by default here: the fair way to compare provinces of different sizes.
 	const measure = $derived(choices.measure ?? 'amount_per_person');
 	const year = $derived(choices.year ?? data.years.at(-1)!);
@@ -46,7 +46,7 @@
 	// Provinces ranked, with all of them combined drawn as the reference bar.
 	const provinceLines = $derived(
 		data.provinces.map((series) => ({
-			label: nameInView(data.jurisdictions, 'province_wide', series.jurisdiction, data.lang),
+			label: nameInView(data.jurisdictions, 'province_wide', series.jurisdiction),
 			series,
 			id: series.jurisdiction,
 			highlight: series.jurisdiction === CANADA
@@ -71,19 +71,17 @@
 		data.allGovernments
 			.filter((series) => series.function_id !== data.id)
 			.map((series) => ({
-				label: functionName(data.functions, series.function_id, data.lang),
+				label: functionName(data.functions, series.function_id),
 				series
 			}))
 	);
 	const subFunctionBars = $derived(barsAt(subFunctionLines, yearIndex, measure));
 
-	const provincesTitle = $derived(
-		highestPlaceTitle(name, provincesWithoutCombined, measure, year, data.lang)
-	);
+	const provincesTitle = $derived(highestPlaceTitle(name, provincesWithoutCombined, measure, year));
 	const deliveryTitle = $derived(
-		provincesShareTitle(name, allProvinces, allGovernments, yearIndex, year, data.lang)
+		provincesShareTitle(name, allProvinces, allGovernments, yearIndex, year)
 	);
-	const partsTitle = $derived(largestPartTitle(name, subFunctionBars, year, data.lang));
+	const partsTitle = $derived(largestPartTitle(name, subFunctionBars, year));
 </script>
 
 <svelte:head>
@@ -95,69 +93,59 @@
 <p class="compare-link">
 	<!-- A resolved address plus the comparison's query. -->
 	<!-- eslint-disable svelte/no-navigation-without-resolve -->
-	<a
-		href={`${resolve('/[lang=lang]/compare', { lang: data.lang })}?${startingQuery({ spending: data.id })}`}
+	<a href={`${resolve('/compare')}?${startingQuery({ spending: data.id })}`}
 		>{m.comparePage.compareGovernments}</a
 	>
 	<!-- eslint-enable svelte/no-navigation-without-resolve -->
 </p>
 
 <Switches note={m.viewNotes.province_wide}>
-	<MeasureChoice lang={data.lang} value={measure} onchange={(value) => (choices.measure = value)} />
-	<YearSelect
-		lang={data.lang}
-		years={data.years}
-		value={year}
-		onchange={(value) => (choices.year = value)}
-	/>
+	<MeasureChoice value={measure} onchange={(value) => (choices.measure = value)} />
+	<YearSelect years={data.years} value={year} onchange={(value) => (choices.year = value)} />
 </Switches>
 
 <h2 class="figures-heading">{m.allGovernments}</h2>
-<KeyFigures figures={headlineFigures(allGovernments, data.years, yearIndex, measure, data.lang)} />
+<KeyFigures figures={headlineFigures(allGovernments, data.years, yearIndex, measure)} />
 
 <ChartFigure
 	title={provincesTitle}
-	lang={data.lang}
-	table={rankingTable(provinceBars, m.government, measure, data.lang, (bar) =>
-		bar.id && bar.id !== CANADA
-			? resolve('/[lang=lang]/governments/[code]', { lang: data.lang, code: bar.id })
-			: undefined
+	table={rankingTable(provinceBars, m.government, measure, (bar) =>
+		bar.id && bar.id !== CANADA ? resolve('/governments/[code]', { code: bar.id }) : undefined
 	)}
 	sources={sourcesOf(data.provinces, data.sources)}
 	notes={[
-		...measureNotes(provinceLines, data.years, [yearIndex], measure, baseYear, data.lang),
+		...measureNotes(provinceLines, data.years, [yearIndex], measure, baseYear),
 		m.viewNotes.province_wide
 	]}
 	csv={{
 		fileName: `${data.id}-provinces-${measure}.csv`,
-		rows: figuresCsv(provinceLines, data.years, m.government, measure, data.lang, data.sources)
+		rows: figuresCsv(provinceLines, data.years, m.government, measure, data.sources)
 	}}
 >
 	<Chart
-		chart={(width) => rankingChart(provinceBars, measure, data.lang, width)}
+		chart={(width) => rankingChart(provinceBars, measure, width)}
 		description={provincesTitle}
 	/>
 </ChartFigure>
 
 <ChartFigure
 	title={deliveryTitle}
-	lang={data.lang}
-	table={trendTable(deliveryLines, data.years, measure, data.lang)}
+	table={trendTable(deliveryLines, data.years, measure)}
 	sources={sourcesOf(
 		deliveryLines.map((line) => line.series),
 		data.sources
 	)}
 	notes={[
-		...measureNotes(deliveryLines, data.years, allYears, measure, baseYear, data.lang),
+		...measureNotes(deliveryLines, data.years, allYears, measure, baseYear),
 		m.functionTrendNote
 	]}
 	csv={{
 		fileName: `${data.id}-who-spends-${measure}.csv`,
-		rows: figuresCsv(deliveryLines, data.years, m.government, measure, data.lang, data.sources)
+		rows: figuresCsv(deliveryLines, data.years, m.government, measure, data.sources)
 	}}
 >
 	<Chart
-		chart={(width) => trendChart(deliveryLines, data.years, measure, data.lang, width)}
+		chart={(width) => trendChart(deliveryLines, data.years, measure, width)}
 		description={deliveryTitle}
 	/>
 </ChartFigure>
@@ -165,24 +153,16 @@
 {#if subFunctionLines.length > 0}
 	<ChartFigure
 		title={partsTitle}
-		lang={data.lang}
-		table={rankingTable(subFunctionBars, m.subFunctions, measure, data.lang)}
+		table={rankingTable(subFunctionBars, m.subFunctions, measure)}
 		sources={sourcesOf(data.allGovernments, data.sources)}
-		notes={measureNotes(subFunctionLines, data.years, [yearIndex], measure, baseYear, data.lang)}
+		notes={measureNotes(subFunctionLines, data.years, [yearIndex], measure, baseYear)}
 		csv={{
 			fileName: `${data.id}-sub-functions-${measure}.csv`,
-			rows: figuresCsv(
-				subFunctionLines,
-				data.years,
-				m.subFunctions,
-				measure,
-				data.lang,
-				data.sources
-			)
+			rows: figuresCsv(subFunctionLines, data.years, m.subFunctions, measure, data.sources)
 		}}
 	>
 		<Chart
-			chart={(width) => rankingChart(subFunctionBars, measure, data.lang, width)}
+			chart={(width) => rankingChart(subFunctionBars, measure, width)}
 			description={partsTitle}
 		/>
 	</ChartFigure>

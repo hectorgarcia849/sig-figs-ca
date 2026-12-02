@@ -1,14 +1,11 @@
 <script lang="ts">
 	// Methodology and sources: how the figures are made, then every source table.
-	import MethodologyEn from '#lib/content/MethodologyEn.svelte';
-	import MethodologyFr from '#lib/content/MethodologyFr.svelte';
-	import { formatDate } from '#lib/i18n/format.ts';
-	import { messages } from '#lib/i18n/index.ts';
+	import Methodology from '#lib/content/Methodology.svelte';
+	import { formatDate } from '#lib/text/format.ts';
+	import { messages as m } from '#lib/text/messages.ts';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
-
-	const m = $derived(messages(data.lang));
 </script>
 
 <svelte:head>
@@ -18,11 +15,7 @@
 <h1>{m.methodology}</h1>
 
 <div class="prose">
-	{#if data.lang === 'en'}
-		<MethodologyEn />
-	{:else}
-		<MethodologyFr />
-	{/if}
+	<Methodology />
 
 	<section>
 		<h2>{m.sourceTables}</h2>
@@ -31,12 +24,10 @@
 				<li>
 					<!-- External links to Statistics Canada and Elections Canada, not pages of this site. -->
 					<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -->
-					<a href={data.lang === 'en' ? source.url_en : source.url_fr}
-						>{source.table_number ? `${source.table_number}: ` : ''}{data.lang === 'en'
-							? source.title_en
-							: source.title_fr}</a
+					<a href={source.url_en}
+						>{source.table_number ? `${source.table_number}: ` : ''}{source.title_en}</a
 					>
-					({m.releasedOn(formatDate(source.release, data.lang))},
+					({m.releasedOn(formatDate(source.release))},
 					{#if source.doi}
 						{m.doi}
 						<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -->

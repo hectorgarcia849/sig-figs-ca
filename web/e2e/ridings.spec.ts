@@ -13,7 +13,7 @@ const panelHeading = (page: Page) => page.locator('#riding-name');
 const tableCount = (page: Page) => page.getByText(/ of 343 ridings shown\.$/);
 
 async function openPage(page: Page, query = '') {
-	await page.goto(`/en/ridings${query}`, { waitUntil: 'networkidle' });
+	await page.goto(`/ridings${query}`, { waitUntil: 'networkidle' });
 	await expect(riding(page, '10001')).toBeAttached();
 }
 
@@ -37,7 +37,7 @@ test('clicking a riding on the map shows its result and puts it in the address',
 	await expect(panelHeading(page)).toHaveText('Souris—Moose Mountain');
 	await expect(page).toHaveURL(/\?riding=47012$/);
 	await page.getByRole('button', { name: 'Close' }).click();
-	await expect(page).toHaveURL(/\/en\/ridings$/);
+	await expect(page).toHaveURL(/\/ridings$/);
 });
 
 test('a riding can be found by its name on election day', async ({ page }) => {
@@ -75,14 +75,6 @@ test('opening a shared address restores the riding and filters', async ({ page }
 	);
 	await expect(page.getByLabel('Province or territory')).toHaveValue('on');
 	expect(await blockingAccessibilityProblems(page)).toEqual([]);
-});
-
-test('the language switch keeps the chosen riding', async ({ page }) => {
-	await openPage(page, '?riding=10001');
-	await page.getByRole('link', { name: 'Français' }).click();
-	await expect(page).toHaveURL(/\/fr\/ridings\?riding=10001$/);
-	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Circonscriptions fédérales');
-	await expect(panelHeading(page)).toHaveText('Avalon');
 });
 
 test('the map moves and zooms by keyboard', async ({ page }) => {

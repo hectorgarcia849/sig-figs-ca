@@ -9,18 +9,17 @@ import { blockingAccessibilityProblems, recordErrors } from './helpers.ts';
 const PHONE = { width: 375, height: 812 };
 const PHONE_PAGES = [
 	'/',
-	'/en',
-	'/en/ridings?riding=35120',
-	'/fr/governments/federal',
-	'/en/governments/on',
-	'/en/functions/707',
-	'/en/methodology'
+	'/ridings?riding=35120',
+	'/governments/federal',
+	'/governments/on',
+	'/functions/707',
+	'/methodology'
 ];
 
 test('the skip link is the first thing a keyboard reaches and jumps to the content', async ({
 	page
 }) => {
-	await page.goto('/en');
+	await page.goto('/');
 	await page.keyboard.press('Tab');
 	await expect(page.locator(':focus')).toHaveText('Skip to main content');
 	await page.keyboard.press('Enter');
@@ -30,7 +29,7 @@ test('the skip link is the first thing a keyboard reaches and jumps to the conte
 });
 
 test('the transfers switch works by keyboard and changes the figures', async ({ page }) => {
-	await page.goto('/en/governments/federal', { waitUntil: 'networkidle' });
+	await page.goto('/governments/federal', { waitUntil: 'networkidle' });
 	const total = page.locator('.figure .value').first();
 	const before = await total.textContent();
 
@@ -52,7 +51,7 @@ for (const address of PHONE_PAGES) {
 }
 
 test('every chart has a text description', async ({ page }) => {
-	await page.goto('/en', { waitUntil: 'networkidle' });
+	await page.goto('/', { waitUntil: 'networkidle' });
 	const charts = page.locator('[role="img"]');
 	expect(await charts.count()).toBeGreaterThan(0);
 	for (const label of await charts.evaluateAll((all) => all.map((chart) => chart.ariaLabel))) {
@@ -62,19 +61,20 @@ test('every chart has a text description', async ({ page }) => {
 
 test('CSV downloads work with the security policy in place', async ({ page }) => {
 	const errors = recordErrors(page);
-	await page.goto('/en', { waitUntil: 'networkidle' });
+	await page.goto('/', { waitUntil: 'networkidle' });
 	const download = page.waitForEvent('download');
 	await page.getByRole('button', { name: 'Download CSV' }).first().click();
 	expect((await download).suggestedFilename()).toMatch(/\.csv$/);
 	expect(errors).toEqual([]);
 });
 
-test('the page-not-found page is in both languages, with no script', async ({ page }) => {
+test('the page-not-found page works without the app script', async ({ page }) => {
 	const errors = recordErrors(page);
 	await page.goto('/404');
 	await expect(page.getByRole('heading', { name: 'Page not found' })).toBeVisible();
-	await expect(page.getByRole('heading', { name: 'Page introuvable' })).toBeVisible();
-	await expect(page.locator('script')).toHaveCount(0);
+	// Only the light/dark script, which works at any address.
+	await expect(page.locator('script')).toHaveCount(1);
+	await expect(page.locator('script')).toHaveAttribute('src', '/theme.js');
 	await expect(page.locator('meta[name="robots"]')).toHaveAttribute('content', 'noindex');
 	expect(await blockingAccessibilityProblems(page)).toEqual([]);
 	expect(errors).toEqual([]);

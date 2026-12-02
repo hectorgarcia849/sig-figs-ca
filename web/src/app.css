@@ -1,19 +1,46 @@
 /*
  * Site-wide styles. Colours, spacing and type are CSS variables so the look
- * can change in one place (visual identity is still to be decided).
- * Colours meet WCAG 2.1 AA contrast on the background they are used on.
+ * changes in one place.
+ *
+ * Two colour modes, "Newsprint":
+ *   - dark (the default): near-black page, warm white text, gold accent;
+ *   - light ("Paper"): warm off-white page, ink text, ochre accent.
+ * static/theme.js sets <html data-theme="dark|light"> from the reader's choice
+ * before the page is drawn. With no script, the page is dark.
+ *
+ * Text colours meet WCAG 2.1 AA contrast (4.5:1) on both the page and the
+ * surface colour; control borders meet 3:1.
  */
 :root {
-	--color-text: #1f2328;
-	--color-muted: #57606a;
-	--color-background: #ffffff;
-	--color-surface: #f6f8fa;
-	--color-border: #d0d7de;
-	--color-accent: #1a5a96;
-	--color-on-accent: #ffffff;
-	--color-focus: #b35900;
+	color-scheme: dark;
 
-	--font-sans: system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+	--color-text: #f3f1ec;
+	--color-soft: #d4d0c8; /* secondary text that still reads as body text */
+	--color-muted: #a9a59d; /* captions, notes, axis labels */
+	--color-background: #121212;
+	--color-surface: #1c1c1c; /* panels and chart backgrounds */
+	--color-rule: #2f2f2f; /* thin dividing lines */
+	--color-border: #77736c; /* borders of controls such as text boxes */
+	--color-accent: #e3b341;
+	--color-on-accent: #121212;
+	--color-focus: #e3b341;
+	--color-chart-grey: #4a4844; /* the "everything else" in charts */
+
+	/*
+	 * Chart series, in a fixed order, checked for colour-blind readers against
+	 * this mode's page colour. Charts are drawn with the light values and
+	 * charts/draw.ts swaps them for these variables, so charts follow the mode.
+	 */
+	--series-1: #338ced;
+	--series-2: #e76624;
+	--series-3: #00a888;
+	--series-4: #d28e05;
+	--series-5: #e24d8b;
+	--series-6: #0aac23;
+	--series-7: #9887ef;
+
+	--font-sans: 'Inter Variable', system-ui, -apple-system, 'Segoe UI', Roboto, Arial, sans-serif;
+	--font-serif: 'Source Serif 4 Variable', Georgia, 'Times New Roman', serif;
 
 	--space-xs: 0.25rem;
 	--space-s: 0.5rem;
@@ -23,6 +50,30 @@
 
 	--radius: 0.25rem;
 	--page-width: 72rem;
+}
+
+:root[data-theme='light'] {
+	color-scheme: light;
+
+	--color-text: #1c1a17;
+	--color-soft: #3a3631;
+	--color-muted: #5f5a52;
+	--color-background: #faf8f3;
+	--color-surface: #f0ece3;
+	--color-rule: #e2ddd2;
+	--color-border: #8c867b;
+	--color-accent: #8f5500;
+	--color-on-accent: #ffffff;
+	--color-focus: #8f5500;
+	--color-chart-grey: #c9c3b8;
+
+	--series-1: #257de0;
+	--series-2: #f47230;
+	--series-3: #00b894;
+	--series-4: #f2a600;
+	--series-5: #ee7fac;
+	--series-6: #008a17;
+	--series-7: #6a4ce2;
 }
 
 *,
@@ -41,6 +92,7 @@ body {
 
 a {
 	color: var(--color-accent);
+	text-underline-offset: 0.15em;
 }
 
 /* A clearly visible outline for keyboard users, on every focusable element. */
@@ -52,5 +104,33 @@ a {
 h1,
 h2,
 h3 {
+	font-family: var(--font-serif);
+	font-weight: 600;
 	line-height: 1.2;
+}
+
+h1 {
+	font-size: clamp(2rem, 4vw, 2.75rem);
+}
+
+/* Form controls take the page's colours rather than the browser's own. */
+input,
+select,
+button,
+textarea {
+	font: inherit;
+	color: inherit;
+}
+
+input:not([type='radio'], [type='checkbox']),
+select,
+textarea {
+	background: var(--color-background);
+	border: 1px solid var(--color-border);
+	border-radius: var(--radius);
+}
+
+input[type='radio'],
+input[type='checkbox'] {
+	accent-color: var(--color-accent);
 }

@@ -12,7 +12,7 @@ const spendingList = (page: Page) => page.getByLabel('Spending on');
 
 test('starts with total spending per person in the four largest provinces', async ({ page }) => {
 	const errors = recordErrors(page);
-	await page.goto('/en/compare', { waitUntil: 'networkidle' });
+	await page.goto('/compare', { waitUntil: 'networkidle' });
 	for (const name of ['Ontario', 'Quebec', 'British Columbia', 'Alberta']) {
 		await expect(governmentBox(page, name)).toBeChecked();
 	}
@@ -27,7 +27,7 @@ test('starts with total spending per person in the four largest provinces', asyn
 
 test('changing a choice updates the charts and the address', async ({ page }) => {
 	const errors = recordErrors(page);
-	await page.goto('/en/compare', { waitUntil: 'networkidle' });
+	await page.goto('/compare', { waitUntil: 'networkidle' });
 	await governmentBox(page, 'Manitoba').check();
 	await expect(page).toHaveURL(/gov=on,qc,bc,ab,mb&/);
 	await spendingList(page).selectOption('707');
@@ -43,7 +43,7 @@ test('changing a choice updates the charts and the address', async ({ page }) =>
 
 test('opening a shared address restores its comparison', async ({ page }) => {
 	await page.goto(
-		'/en/compare?gov=nu,federal&spending=7073&measure=amount&year=2020&transfers=included',
+		'/compare?gov=nu,federal&spending=7073&measure=amount&year=2020&transfers=included',
 		{ waitUntil: 'networkidle' }
 	);
 	await expect(governmentBox(page, 'Nunavut')).toBeChecked();
@@ -55,7 +55,7 @@ test('opening a shared address restores its comparison', async ({ page }) => {
 });
 
 test('at most 7 governments can be chosen at once', async ({ page }) => {
-	await page.goto('/en/compare?gov=nl,pe,ns,nb,qc,on,mb', { waitUntil: 'networkidle' });
+	await page.goto('/compare?gov=nl,pe,ns,nb,qc,on,mb', { waitUntil: 'networkidle' });
 	await expect(governmentBox(page, 'Saskatchewan')).toBeDisabled();
 	await expect(page.getByText('Up to 7 at once')).toBeVisible();
 	await governmentBox(page, 'Manitoba').uncheck();
@@ -63,7 +63,7 @@ test('at most 7 governments can be chosen at once', async ({ page }) => {
 });
 
 test('governments with no figures for the choices are named', async ({ page }) => {
-	await page.goto('/en/compare?gov=on,all-provinces&view=provincial_government', {
+	await page.goto('/compare?gov=on,all-provinces&view=provincial_government', {
 		waitUntil: 'networkidle'
 	});
 	await expect(page.getByRole('status').last()).toHaveText(
@@ -71,20 +71,12 @@ test('governments with no figures for the choices are named', async ({ page }) =
 	);
 });
 
-test('the language switch keeps the comparison', async ({ page }) => {
-	await page.goto('/en/compare?gov=nu,on&spending=707', { waitUntil: 'networkidle' });
-	await page.getByRole('link', { name: 'Français' }).click();
-	await expect(page).toHaveURL(/\/fr\/compare\?gov=nu,on&spending=707&/);
-	await expect(governmentBox(page, 'Nunavut')).toBeChecked();
-	await expect(page.getByLabel('Dépenses examinées')).toHaveValue('707');
-});
-
 test('function and province pages link into Compare', async ({ page }) => {
-	await page.goto('/en/functions/707', { waitUntil: 'networkidle' });
+	await page.goto('/functions/707', { waitUntil: 'networkidle' });
 	await page.getByRole('link', { name: 'Compare governments on this function' }).click();
 	await expect(spendingList(page)).toHaveValue('707');
 
-	await page.goto('/en/governments/nu', { waitUntil: 'networkidle' });
+	await page.goto('/governments/nu', { waitUntil: 'networkidle' });
 	await page.getByRole('link', { name: 'Compare with other provinces and territories' }).click();
 	await expect(governmentBox(page, 'Nunavut')).toBeChecked();
 	await expect(page).toHaveURL(/gov=nu,on,qc,bc&/);
@@ -92,10 +84,10 @@ test('function and province pages link into Compare', async ({ page }) => {
 
 test('the link to the comparison can be copied', async ({ page, context }) => {
 	await context.grantPermissions(['clipboard-read', 'clipboard-write']);
-	await page.goto('/en/compare?gov=nu,on', { waitUntil: 'networkidle' });
+	await page.goto('/compare?gov=nu,on', { waitUntil: 'networkidle' });
 	await page.getByRole('button', { name: 'Copy link to this comparison' }).click();
 	await expect(page.getByText('Link copied.')).toBeVisible();
 	expect(await page.evaluate(() => navigator.clipboard.readText())).toContain(
-		'/en/compare?gov=nu,on&'
+		'/compare?gov=nu,on&'
 	);
 });

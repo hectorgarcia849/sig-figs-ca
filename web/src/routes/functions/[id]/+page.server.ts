@@ -1,13 +1,11 @@
 // One function of government (health, education, ...) across governments.
 import { error } from '@sveltejs/kit';
-import { LANGUAGES } from '#lib/i18n/index.ts';
 import { functionIds, readSpending, subFunctionIds } from '#lib/server/data.ts';
 import { spendingSeries } from '#lib/server/series.ts';
 import type { EntryGenerator, PageServerLoad } from './$types';
 
-// Every address to build: each language with each function.
-export const entries: EntryGenerator = () =>
-	LANGUAGES.flatMap((lang) => functionIds().map((id) => ({ lang, id })));
+// Every address to build: one per function.
+export const entries: EntryGenerator = () => functionIds().map((id) => ({ id }));
 
 export const load: PageServerLoad = async ({ params, parent }) => {
 	const { id } = params;

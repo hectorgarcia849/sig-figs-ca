@@ -7,10 +7,9 @@
 import * as Plot from '@observablehq/plot';
 import type { Line } from './figures.ts';
 import { revisionMark } from './figures.ts';
-import { fiscalYearLabel, formatMeasure } from '#lib/i18n/format.ts';
-import type { Language } from '#lib/i18n/index.ts';
+import { fiscalYearLabel, formatMeasure } from '#lib/text/format.ts';
 import type { Measure } from '#lib/model/measures.ts';
-import { CHART_WIDTH, LINE_COLOURS } from './draw.ts';
+import { CHART_WIDTH, LINE_COLOURS, PAGE_COLOUR } from './draw.ts';
 
 const HEIGHT = 320;
 const MARGIN_LEFT = 80; // room for labels such as "$1,137.1B"
@@ -29,7 +28,6 @@ export function trendChart(
 	lines: Line[],
 	years: number[],
 	measure: Measure,
-	lang: Language,
 	width = CHART_WIDTH
 ): Plot.PlotOptions {
 	const points: Point[] = lines.flatMap((line) =>
@@ -41,14 +39,14 @@ export function trendChart(
 					line: line.label,
 					year,
 					value,
-					mark: revisionMark(line.series.revision_status[index], lang)
+					mark: revisionMark(line.series.revision_status[index])
 				}
 			];
 		})
 	);
 	const flagged = points.filter((point) => point.mark);
 	const describe = (point: Point) =>
-		`${point.line}, ${fiscalYearLabel(point.year, lang)}: ${formatMeasure(measure, point.value, lang)}`;
+		`${point.line}, ${fiscalYearLabel(point.year)}: ${formatMeasure(measure, point.value)}`;
 	const colour = lines.length > 1 ? 'line' : LINE_COLOURS[0];
 
 	return {
@@ -59,13 +57,13 @@ export function trendChart(
 		x: {
 			label: null,
 			ticks: years.filter((year) => (years.at(-1)! - year) % YEARS_BETWEEN_TICKS === 0),
-			tickFormat: (year: number) => fiscalYearLabel(year, lang)
+			tickFormat: (year: number) => fiscalYearLabel(year)
 		},
 		y: {
 			label: null,
 			grid: true,
 			zero: true,
-			tickFormat: (value: number) => formatMeasure(measure, value, lang, 'axis')
+			tickFormat: (value: number) => formatMeasure(measure, value, 'axis')
 		},
 		color: {
 			domain: lines.map((line) => line.label),
@@ -75,14 +73,14 @@ export function trendChart(
 		marks: [
 			Plot.ruleY([0]),
 			Plot.lineY(points, { x: 'year', y: 'value', z: 'line', stroke: colour, strokeWidth: 2 }),
-			Plot.dot(flagged, { x: 'year', y: 'value', stroke: colour, fill: 'white', r: 3.5 }),
+			Plot.dot(flagged, { x: 'year', y: 'value', stroke: colour, fill: PAGE_COLOUR, r: 3.5 }),
 			Plot.text(flagged, { x: 'year', y: 'value', text: 'mark', dy: -10, fill: 'currentColor' }),
 			// Invisible, wider targets so hovering near a year shows its figure.
 			Plot.dot(points, {
 				x: 'year',
 				y: 'value',
 				r: 8,
-				fill: 'white',
+				fill: PAGE_COLOUR,
 				fillOpacity: 0,
 				title: describe
 			})

@@ -2,8 +2,8 @@
 	// One riding's result: its name (and its name on election day, if renamed),
 	// province, winner, margin and turnout, then every candidate. The candidates
 	// arrive after the page opens; until then, only the winner is shown.
-	import { formatCount, formatPercent } from '#lib/i18n/format.ts';
-	import { messages, type Language } from '#lib/i18n/index.ts';
+	import { formatCount, formatPercent, LOCALE } from '#lib/text/format.ts';
+	import { messages } from '#lib/text/messages.ts';
 	import {
 		partyColour,
 		partyShortName,
@@ -20,38 +20,23 @@
 		candidatesFailed: boolean;
 		parties: Party[];
 		source: Source | undefined;
-		lang: Language;
 		onclose: () => void;
 	}
 
-	let {
-		summary,
-		provinceName,
-		candidates,
-		candidatesFailed,
-		parties,
-		source,
-		lang,
-		onclose
-	}: Props = $props();
+	let { summary, provinceName, candidates, candidatesFailed, parties, source, onclose }: Props =
+		$props();
 
-	const m = $derived(messages(lang));
+	const m = messages;
 	const text = $derived(m.ridingsPage);
 	const partyOf = (code: string) => parties.find((party) => party.code === code);
 	const partyName = (code: string) => {
 		const party = partyOf(code);
-		return party ? (lang === 'en' ? party.name_en : party.name_fr) : code;
+		return party ? party.name_en : code;
 	};
-	const name = $derived(lang === 'en' ? summary.name_en : summary.name_fr);
-	const nameThen = $derived(
-		summary.nameAtElection
-			? lang === 'en'
-				? summary.nameAtElection.en
-				: summary.nameAtElection.fr
-			: null
-	);
+	const name = $derived(summary.name_en);
+	const nameThen = $derived(summary.nameAtElection?.en ?? null);
 	const decimal = (value: number) =>
-		new Intl.NumberFormat(lang === 'en' ? 'en-CA' : 'fr-CA', {
+		new Intl.NumberFormat(LOCALE, {
 			minimumFractionDigits: 1,
 			maximumFractionDigits: 1
 		}).format(value);
@@ -72,12 +57,12 @@
 		<span>
 			<strong>{summary.winner}</strong>, {partyName(summary.party)}<br />
 			{summary.incumbent ? text.reElected : text.elected},
-			{formatPercent(summary.share, lang)}
+			{formatPercent(summary.share)}
 		</span>
 	</p>
 	<p>
-		{text.won(formatCount(summary.marginVotes, lang), decimal(summary.marginPct))}
-		{text.turnout(formatPercent(summary.turnout, lang))}
+		{text.won(formatCount(summary.marginVotes), decimal(summary.marginPct))}
+		{text.turnout(formatPercent(summary.turnout))}
 	</p>
 
 	<h3>{text.candidates}</h3>
@@ -101,10 +86,10 @@
 								style:background={partyColour(candidate.party)}
 								aria-hidden="true"
 							></span>
-							{partyShortName(partyOf(candidate.party), candidate.party, lang)}
+							{partyShortName(partyOf(candidate.party), candidate.party)}
 						</td>
-						<td class="number">{formatCount(candidate.votes, lang)}</td>
-						<td class="number">{formatPercent(candidate.share, lang)}</td>
+						<td class="number">{formatCount(candidate.votes)}</td>
+						<td class="number">{formatPercent(candidate.share)}</td>
 					</tr>
 				{/each}
 			</tbody>
@@ -120,9 +105,7 @@
 			{text.source}
 			<!-- External links to Elections Canada, not pages of this site. -->
 			<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -->
-			<a href={lang === 'en' ? source.url_en : source.url_fr}
-				>{lang === 'en' ? source.title_en : source.title_fr}</a
-			>
+			<a href={source.url_en}>{source.title_en}</a>
 			(<!-- eslint-disable-next-line svelte/no-navigation-without-resolve --><a
 				href={source.licence_url}>{m.termsOfUse}</a
 			>).

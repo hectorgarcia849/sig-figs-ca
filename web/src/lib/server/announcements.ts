@@ -1,9 +1,6 @@
 /**
  * The announcements page's data, read from news_items.json while the site is built.
- *
- * Only English articles are downloaded for now, so both languages' pages list
- * them (the French page links each one's French version where there is one).
- * When French articles are downloaded too, the French page can list those.
+ * Only English articles are downloaded.
  */
 import {
 	announcementsIn,

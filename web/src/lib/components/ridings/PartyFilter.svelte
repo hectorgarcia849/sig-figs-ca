@@ -2,21 +2,20 @@
 	// Seats won by each party, as buttons that filter the map and table: pressing
 	// a party shows only its ridings; pressing more adds theirs; "Show all parties"
 	// clears the filter.
-	import { formatCount } from '#lib/i18n/format.ts';
-	import { messages, type Language } from '#lib/i18n/index.ts';
+	import { formatCount } from '#lib/text/format.ts';
+	import { messages } from '#lib/text/messages.ts';
 	import { partyColour, partyShortName } from '#lib/model/ridings.ts';
 	import type { Party } from '#lib/model/types.ts';
 
 	interface Props {
 		counts: { party: Party; seats: number }[];
 		chosen: string[];
-		lang: Language;
 		onchange: (parties: string[]) => void;
 	}
 
-	let { counts, chosen, lang, onchange }: Props = $props();
+	let { counts, chosen, onchange }: Props = $props();
 
-	const text = $derived(messages(lang).ridingsPage);
+	const text = messages.ridingsPage;
 
 	function toggle(code: string) {
 		onchange(chosen.includes(code) ? chosen.filter((each) => each !== code) : [...chosen, code]);
@@ -35,7 +34,7 @@
 					onclick={() => toggle(party.code)}
 				>
 					<span class="swatch" style:background={partyColour(party.code)} aria-hidden="true"></span>
-					{text.seatCount(partyShortName(party, party.code, lang), formatCount(seats, lang))}
+					{text.seatCount(partyShortName(party, party.code), formatCount(seats))}
 				</button>
 			</li>
 		{/each}

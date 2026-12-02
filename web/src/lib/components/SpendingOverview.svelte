@@ -27,7 +27,7 @@
 		type KeyFigure,
 		type Line
 	} from '#lib/charts/figures.ts';
-	import { messages, type Language } from '#lib/i18n/index.ts';
+	import { messages } from '#lib/text/messages.ts';
 	import type { Measure } from '#lib/model/measures.ts';
 	import { functionName } from '#lib/model/names.ts';
 	import { largestPartTitle, largestTitle, overTimeTitle } from '#lib/charts/titles.ts';
@@ -35,7 +35,6 @@
 	import type { GovernmentFunction, Source, SpendingSeries } from '#lib/model/types.ts';
 
 	let {
-		lang,
 		name,
 		fileName,
 		series,
@@ -50,7 +49,6 @@
 		subFunctionsUnavailable,
 		afterFigures
 	}: {
-		lang: Language;
 		name: string; // the government, e.g. "Ontario"
 		fileName: string; // start of CSV file names, e.g. "ontario-province-wide"
 		series: SpendingSeries[]; // functions and sub-functions in the view shown
@@ -66,7 +64,7 @@
 		afterFigures?: Snippet;
 	} = $props();
 
-	const m = $derived(messages(lang));
+	const m = messages;
 	const year = $derived(years[yearIndex]);
 	const allYears = $derived(years.map((_, index) => index));
 
@@ -74,7 +72,7 @@
 	function linesFor(ids: string[]): Line[] {
 		return ids.flatMap((id) => {
 			const found = series.find((each) => each.function_id === id);
-			return found ? [{ label: functionName(functions, id, lang), series: found, id }] : [];
+			return found ? [{ label: functionName(functions, id), series: found, id }] : [];
 		});
 	}
 
@@ -84,10 +82,7 @@
 	const total = $derived(sumSeries(functionLines.map((line) => line.series)));
 	const totalLine = $derived({ label: name, series: total });
 	const usedSources = $derived(sourcesOf(series, sources));
-	const figures = $derived([
-		...headlineFigures(total, years, yearIndex, measure, lang),
-		...extraFigures
-	]);
+	const figures = $derived([...headlineFigures(total, years, yearIndex, measure), ...extraFigures]);
 
 	const functionBars = $derived(barsAt(functionLines, yearIndex, measure));
 
@@ -99,7 +94,7 @@
 		)
 	);
 	const subFunctionBars = $derived(barsAt(subFunctionLines, yearIndex, measure));
-	const chosenFunctionName = $derived(functionName(functions, chosenFunction, lang));
+	const chosenFunctionName = $derived(functionName(functions, chosenFunction));
 </script>
 
 <KeyFigures {figures} />
@@ -107,42 +102,40 @@
 {@render afterFigures?.()}
 
 <ChartFigure
-	title={overTimeTitle(total, years, yearIndex, measure, lang)}
-	{lang}
-	table={trendTable([totalLine], years, measure, lang)}
+	title={overTimeTitle(total, years, yearIndex, measure)}
+	table={trendTable([totalLine], years, measure)}
 	sources={usedSources}
 	notes={[
-		...measureNotes([totalLine], years, allYears, measure, baseYear, lang),
+		...measureNotes([totalLine], years, allYears, measure, baseYear),
 		...notes,
 		m.operatingOnly
 	]}
 	csv={{
 		fileName: `${fileName}-total-${measure}.csv`,
-		rows: figuresCsv([totalLine], years, m.government, measure, lang, sources)
+		rows: figuresCsv([totalLine], years, m.government, measure, sources)
 	}}
 >
 	<Chart
-		chart={(width) => trendChart([totalLine], years, measure, lang, width)}
-		description={overTimeTitle(total, years, yearIndex, measure, lang)}
+		chart={(width) => trendChart([totalLine], years, measure, width)}
+		description={overTimeTitle(total, years, yearIndex, measure)}
 	/>
 </ChartFigure>
 
 <ChartFigure
-	title={largestTitle(functionBars, year, lang)}
-	{lang}
-	table={rankingTable(functionBars, m.function, measure, lang, (bar) =>
-		bar.id ? resolve('/[lang=lang]/functions/[id]', { lang, id: bar.id }) : undefined
+	title={largestTitle(functionBars, year)}
+	table={rankingTable(functionBars, m.function, measure, (bar) =>
+		bar.id ? resolve('/functions/[id]', { id: bar.id }) : undefined
 	)}
 	sources={usedSources}
-	notes={[...measureNotes(functionLines, years, [yearIndex], measure, baseYear, lang), ...notes]}
+	notes={[...measureNotes(functionLines, years, [yearIndex], measure, baseYear), ...notes]}
 	csv={{
 		fileName: `${fileName}-functions-${measure}.csv`,
-		rows: figuresCsv(functionLines, years, m.function, measure, lang, sources)
+		rows: figuresCsv(functionLines, years, m.function, measure, sources)
 	}}
 >
 	<Chart
-		chart={(width) => rankingChart(functionBars, measure, lang, width)}
-		description={largestTitle(functionBars, year, lang)}
+		chart={(width) => rankingChart(functionBars, measure, width)}
+		description={largestTitle(functionBars, year)}
 	/>
 </ChartFigure>
 
@@ -159,22 +152,18 @@
 			</select>
 		</label>
 		<ChartFigure
-			title={largestPartTitle(chosenFunctionName, subFunctionBars, year, lang)}
-			{lang}
-			table={rankingTable(subFunctionBars, m.subFunctions, measure, lang)}
+			title={largestPartTitle(chosenFunctionName, subFunctionBars, year)}
+			table={rankingTable(subFunctionBars, m.subFunctions, measure)}
 			sources={usedSources}
-			notes={[
-				...measureNotes(subFunctionLines, years, [yearIndex], measure, baseYear, lang),
-				...notes
-			]}
+			notes={[...measureNotes(subFunctionLines, years, [yearIndex], measure, baseYear), ...notes]}
 			csv={{
 				fileName: `${fileName}-${chosenFunction}-sub-functions-${measure}.csv`,
-				rows: figuresCsv(subFunctionLines, years, m.subFunctions, measure, lang, sources)
+				rows: figuresCsv(subFunctionLines, years, m.subFunctions, measure, sources)
 			}}
 		>
 			<Chart
-				chart={(width) => rankingChart(subFunctionBars, measure, lang, width)}
-				description={largestPartTitle(chosenFunctionName, subFunctionBars, year, lang)}
+				chart={(width) => rankingChart(subFunctionBars, measure, width)}
+				description={largestPartTitle(chosenFunctionName, subFunctionBars, year)}
 			/>
 		</ChartFigure>
 	{/if}

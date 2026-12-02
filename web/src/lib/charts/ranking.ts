@@ -5,8 +5,7 @@
 import * as Plot from '@observablehq/plot';
 import type { Bar } from './figures.ts';
 import { revisionMark } from './figures.ts';
-import { formatMeasure } from '#lib/i18n/format.ts';
-import type { Language } from '#lib/i18n/index.ts';
+import { formatMeasure } from '#lib/text/format.ts';
 import type { Measure } from '#lib/model/measures.ts';
 import { BAR_COLOUR, CHART_WIDTH, HIGHLIGHT_COLOUR } from './draw.ts';
 
@@ -22,12 +21,7 @@ const NAME_SHARE_OF_WIDTH = 0.35;
 const PIXELS_PER_CHARACTER = 7.5; // at 12px text
 
 /** The Plot options for a ranking chart (drawn with drawChart). */
-export function rankingChart(
-	bars: Bar[],
-	measure: Measure,
-	lang: Language,
-	width = CHART_WIDTH
-): Plot.PlotOptions {
+export function rankingChart(bars: Bar[], measure: Measure, width = CHART_WIDTH): Plot.PlotOptions {
 	const shown = bars.filter((bar) => bar.value !== null);
 	const nameRoom = Math.max(
 		SHORTEST_NAME_CHARACTERS,
@@ -38,8 +32,8 @@ export function rankingChart(
 	);
 	const longestName = Math.min(Math.max(...shown.map((bar) => bar.label.length), 1), nameRoom);
 	const figure = (bar: Bar) => {
-		const mark = revisionMark(bar.revisionStatus, lang);
-		return formatMeasure(measure, bar.value!, lang) + (mark ? ` ${mark}` : '');
+		const mark = revisionMark(bar.revisionStatus);
+		return formatMeasure(measure, bar.value!) + (mark ? ` ${mark}` : '');
 	};
 
 	return {
@@ -51,7 +45,7 @@ export function rankingChart(
 			label: null,
 			grid: true,
 			axis: 'top',
-			tickFormat: (value: number) => formatMeasure(measure, value, lang, 'axis')
+			tickFormat: (value: number) => formatMeasure(measure, value, 'axis')
 		},
 		y: { label: null, domain: shown.map((bar) => bar.label), tickSize: 0 },
 		marks: [

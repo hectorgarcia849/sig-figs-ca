@@ -2,8 +2,8 @@
 	// Every riding that passes the filters, as a table: the map's equivalent for
 	// screen readers and keyboards, and a way to scan all results at once.
 	// Each riding's name is a button that shows it on the map.
-	import { formatCount, formatPercent } from '#lib/i18n/format.ts';
-	import { localName, messages, type Language } from '#lib/i18n/index.ts';
+	import { formatCount, formatPercent } from '#lib/text/format.ts';
+	import { messages } from '#lib/text/messages.ts';
 	import { partyColour, partyShortName, type RidingSummary } from '#lib/model/ridings.ts';
 	import type { Jurisdiction, Party } from '#lib/model/types.ts';
 
@@ -12,25 +12,24 @@
 		total: number;
 		parties: Party[];
 		jurisdictions: Jurisdiction[];
-		lang: Language;
 		onselect: (code: string) => void;
 	}
 
-	let { rows, total, parties, jurisdictions, lang, onselect }: Props = $props();
+	let { rows, total, parties, jurisdictions, onselect }: Props = $props();
 
-	const text = $derived(messages(lang).ridingsPage);
+	const text = messages.ridingsPage;
 	const partyOf = (code: string) => parties.find((party) => party.code === code);
 	const placeName = (code: string) => {
 		const place = jurisdictions.find((each) => each.code === code);
-		return place ? localName(place, lang) : code;
+		return place ? place.name_en : code;
 	};
-	const name = (summary: RidingSummary) => (lang === 'en' ? summary.name_en : summary.name_fr);
+	const name = (summary: RidingSummary) => summary.name_en;
 </script>
 
 <section aria-labelledby="table-heading">
 	<h2 id="table-heading">{text.table}</h2>
 	<p class="count" role="status">
-		{text.tableShown(formatCount(rows.length, lang), formatCount(total, lang))}
+		{text.tableShown(formatCount(rows.length), formatCount(total))}
 	</p>
 	<div class="scroll">
 		<table>
@@ -60,11 +59,11 @@
 						<td>
 							<span class="swatch" style:background={partyColour(summary.party)} aria-hidden="true"
 							></span>
-							{partyShortName(partyOf(summary.party), summary.party, lang)}
+							{partyShortName(partyOf(summary.party), summary.party)}
 						</td>
-						<td class="number">{formatPercent(summary.share, lang)}</td>
-						<td class="number">{formatCount(summary.marginVotes, lang)}</td>
-						<td class="number">{formatPercent(summary.turnout, lang)}</td>
+						<td class="number">{formatPercent(summary.share)}</td>
+						<td class="number">{formatCount(summary.marginVotes)}</td>
+						<td class="number">{formatPercent(summary.turnout)}</td>
 					</tr>
 				{/each}
 			</tbody>

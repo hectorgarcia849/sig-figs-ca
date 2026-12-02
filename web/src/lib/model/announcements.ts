@@ -109,9 +109,9 @@ export function passesFilters(announcement: Announcement, view: AnnouncementView
 }
 
 /** The departments named in some announcements, in alphabetical order. */
-export function departmentsIn(announcements: Announcement[], lang: 'en' | 'fr'): string[] {
+export function departmentsIn(announcements: Announcement[]): string[] {
 	const names = new Set(announcements.flatMap((announcement) => announcement.departments));
-	return [...names].sort((a, b) => a.localeCompare(b, lang));
+	return [...names].sort((a, b) => a.localeCompare(b));
 }
 
 /** Announcements grouped by day, keeping their order (newest first). */

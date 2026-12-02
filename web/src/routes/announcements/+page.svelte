@@ -15,8 +15,8 @@
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import Switches from '#lib/components/controls/Switches.svelte';
-	import { formatCount, formatDate, formatMonth } from '#lib/i18n/format.ts';
-	import { messages } from '#lib/i18n/index.ts';
+	import { formatCount, formatDate, formatMonth } from '#lib/text/format.ts';
+	import { messages } from '#lib/text/messages.ts';
 	import {
 		DEFAULT_VIEW,
 		NEWS_TYPES,
@@ -33,7 +33,7 @@
 
 	let { data }: PageProps = $props();
 
-	const m = $derived(messages(data.lang));
+	const m = messages;
 	const text = $derived(m.announcementsPage);
 
 	// The news source, for the credit line and its terms.
@@ -60,8 +60,7 @@
 		if (!addressRead) return;
 		const query = announcementViewQuery(view);
 		if (location.search === (query ? `?${query}` : '')) return;
-		const address =
-			resolve('/[lang=lang]/announcements', { lang: data.lang }) + (query ? `?${query}` : '');
+		const address = resolve('/announcements') + (query ? `?${query}` : '');
 		// eslint-disable-next-line svelte/no-navigation-without-resolve -- resolved above, plus the query
 		goto(address, { replace: true, shallow: true });
 	});
@@ -104,23 +103,19 @@
 	// The month's departments, plus the chosen one if this month has none from it,
 	// so the picker always shows the choice.
 	const departments = $derived.by(() => {
-		const names = departmentsIn(monthAnnouncements ?? [], data.lang);
+		const names = departmentsIn(monthAnnouncements ?? []);
 		return view.department && !names.includes(view.department)
 			? [view.department, ...names]
 			: names;
 	});
 	const shown = $derived((monthAnnouncements ?? []).filter((each) => passesFilters(each, view)));
 	const days = $derived(byDay(shown));
-	const monthName = $derived(shownMonth ? formatMonth(shownMonth, data.lang) : '');
+	const monthName = $derived(shownMonth ? formatMonth(shownMonth) : '');
 	const total = $derived(monthAnnouncements?.length ?? 0);
 	const countLine = $derived(
 		shown.length === total
-			? text.monthCount(monthName, formatCount(total, data.lang), total)
-			: text.shownCount(
-					formatCount(shown.length, data.lang),
-					formatCount(total, data.lang),
-					monthName
-				)
+			? text.monthCount(monthName, formatCount(total), total)
+			: text.shownCount(formatCount(shown.length), formatCount(total), monthName)
 	);
 
 	const typeName = (type: NewsType) => text.typeNames[type];
@@ -134,9 +129,6 @@
 <h1>{m.announcementsTitle}</h1>
 <p class="intro">{text.intro}</p>
 <p class="note">{text.citationNote}</p>
-{#if text.languageNote}
-	<p class="note">{text.languageNote}</p>
-{/if}
 
 {#if data.months.length === 0}
 	<p class="status">{text.none}</p>
@@ -148,7 +140,7 @@
 				<select value={shownMonth} onchange={(event) => chooseMonth(event.currentTarget.value)}>
 					{#each data.months as each (each.month)}
 						<option value={each.month}>
-							{formatMonth(each.month, data.lang)} ({formatCount(each.count, data.lang)})
+							{formatMonth(each.month)} ({formatCount(each.count)})
 						</option>
 					{/each}
 				</select>
@@ -200,7 +192,7 @@
 		{/if}
 		{#each days as day (day.day)}
 			<section>
-				<h2>{formatDate(day.day, data.lang)}</h2>
+				<h2>{formatDate(day.day)}</h2>
 				<ul>
 					{#each day.announcements as announcement (announcement.link)}
 						<li>
@@ -212,12 +204,10 @@
 								{announcement.departments.length > 0
 									? announcement.departments.join('; ')
 									: text.departmentUnknown}
-								{#if announcement.language !== data.lang && announcement.otherLanguageLink}
+								{#if announcement.language !== 'en' && announcement.otherLanguageLink}
 									·
 									<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -->
-									<a href={announcement.otherLanguageLink} hreflang={data.lang}
-										>{text.otherLanguageVersion}</a
-									>
+									<a href={announcement.otherLanguageLink} hreflang="en">{text.englishVersion}</a>
 								{/if}
 							</p>
 						</li>

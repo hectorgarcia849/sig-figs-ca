@@ -7,8 +7,8 @@
  *     Bar    one series at one year (ranking charts)
  */
 import type { CsvValue } from './csv.ts';
-import { fiscalYearLabel, formatChange, formatMeasure } from '#lib/i18n/format.ts';
-import { messages, type Language } from '#lib/i18n/index.ts';
+import { fiscalYearLabel, formatChange, formatMeasure } from '#lib/text/format.ts';
+import { messages } from '#lib/text/messages.ts';
 import { isInflationAdjusted, type Measure } from '#lib/model/measures.ts';
 import { changeBetween, changeFromYearBefore } from '#lib/model/totals.ts';
 import type { MeasureSeries, RevisionStatus, Source } from '#lib/model/types.ts';
@@ -61,8 +61,8 @@ export function barsAt(lines: Line[], yearIndex: number, measure: Measure): Bar[
 }
 
 /** "p" for preliminary, "r" for revised, nothing otherwise. */
-export function revisionMark(status: RevisionStatus, lang: Language): string | undefined {
-	const m = messages(lang);
+export function revisionMark(status: RevisionStatus): string | undefined {
+	const m = messages;
 	if (status === 'preliminary') return m.preliminaryMark;
 	if (status === 'revised') return m.revisedMark;
 	return undefined;
@@ -79,17 +79,16 @@ export function headlineFigures(
 	total: MeasureSeries,
 	years: number[],
 	yearIndex: number,
-	measure: Measure,
-	lang: Language
+	measure: Measure
 ): KeyFigure[] {
-	const m = messages(lang);
+	const m = messages;
 	const real = isInflationAdjusted(measure);
 	const shown: [string, Measure][] = [
 		[m.totalSpending, real ? 'amount_real' : 'amount'],
 		[m.perPerson, real ? 'amount_real_per_person' : 'amount_per_person'],
 		[m.shareOfGdp, 'percent_of_gdp']
 	];
-	return shown.map(([label, each]) => figureTile(label, total, each, years, yearIndex, lang));
+	return shown.map(([label, each]) => figureTile(label, total, each, years, yearIndex));
 }
 
 /** One tile: a series' figure for one year, and its change from the year before. */
@@ -98,47 +97,33 @@ export function figureTile(
 	series: MeasureSeries,
 	measure: Measure,
 	years: number[],
-	yearIndex: number,
-	lang: Language
+	yearIndex: number
 ): KeyFigure {
 	const value = series.values[measure][yearIndex];
 	const change = changeFromYearBefore(series, measure, yearIndex);
 	return {
 		label,
-		value: value === null ? messages(lang).noFigure : formatMeasure(measure, value, lang),
-		mark: revisionMark(series.revision_status[yearIndex], lang),
+		value: value === null ? messages.noFigure : formatMeasure(measure, value),
+		mark: revisionMark(series.revision_status[yearIndex]),
 		detail:
 			change === null
 				? undefined
-				: messages(lang).changeFrom(
-						formatChange(measure, change, lang),
-						fiscalYearLabel(years[yearIndex - 1], lang)
-					)
+				: messages.changeFrom(formatChange(measure, change), fiscalYearLabel(years[yearIndex - 1]))
 	};
 }
 
 // --- Tables -----------------------------------------------------------------
 
 /** A trend chart as a table: one row per year (newest first), one column per line. */
-export function trendTable(
-	lines: Line[],
-	years: number[],
-	measure: Measure,
-	lang: Language
-): TableData {
-	const m = messages(lang);
+export function trendTable(lines: Line[], years: number[], measure: Measure): TableData {
+	const m = messages;
 	return {
 		columns: [m.fiscalYear, ...lines.map((line) => line.label)],
 		rows: years
 			.map((year, index) => ({
-				header: fiscalYearLabel(year, lang),
+				header: fiscalYearLabel(year),
 				cells: lines.map((line) =>
-					cell(
-						line.series.values[measure][index],
-						line.series.revision_status[index],
-						measure,
-						lang
-					)
+					cell(line.series.values[measure][index], line.series.revision_status[index], measure)
 				)
 			}))
 			.reverse()
@@ -150,15 +135,14 @@ export function rankingTable(
 	bars: Bar[],
 	nameColumn: string,
 	measure: Measure,
-	lang: Language,
 	linkFor?: (bar: Bar) => string | undefined // a page about each bar, e.g. the function's page
 ): TableData {
 	return {
-		columns: [nameColumn, messages(lang).measures[measure]],
+		columns: [nameColumn, messages.measures[measure]],
 		rows: bars.map((bar) => ({
 			header: bar.label,
 			href: linkFor?.(bar),
-			cells: [cell(bar.value, bar.revisionStatus, measure, lang)]
+			cells: [cell(bar.value, bar.revisionStatus, measure)]
 		}))
 	};
 }
@@ -174,17 +158,16 @@ export function changeTable(
 	fromIndex: number,
 	toIndex: number,
 	nameColumn: string,
-	measure: Measure,
-	lang: Language
+	measure: Measure
 ): TableData {
-	const m = messages(lang);
+	const m = messages;
 	const at = (line: Line, index: number) =>
-		cell(line.series.values[measure][index], line.series.revision_status[index], measure, lang);
+		cell(line.series.values[measure][index], line.series.revision_status[index], measure);
 	return {
 		columns: [
 			nameColumn,
-			fiscalYearLabel(years[fromIndex], lang),
-			fiscalYearLabel(years[toIndex], lang),
+			fiscalYearLabel(years[fromIndex]),
+			fiscalYearLabel(years[toIndex]),
 			m.comparePage.change
 		],
 		rows: lines.map((line) => {
@@ -194,16 +177,16 @@ export function changeTable(
 				cells: [
 					at(line, fromIndex),
 					at(line, toIndex),
-					{ text: change === null ? m.noFigure : formatChange(measure, change, lang) }
+					{ text: change === null ? m.noFigure : formatChange(measure, change) }
 				]
 			};
 		})
 	};
 }
 
-function cell(value: number | null, status: RevisionStatus, measure: Measure, lang: Language) {
-	if (value === null) return { text: messages(lang).noFigure };
-	return { text: formatMeasure(measure, value, lang), mark: revisionMark(status, lang) };
+function cell(value: number | null, status: RevisionStatus, measure: Measure) {
+	if (value === null) return { text: messages.noFigure };
+	return { text: formatMeasure(measure, value), mark: revisionMark(status) };
 }
 
 // --- CSV downloads ----------------------------------------------------------
@@ -217,10 +200,9 @@ export function figuresCsv(
 	years: number[],
 	nameColumn: string,
 	measure: Measure,
-	lang: Language,
 	sources: Source[]
 ): CsvValue[][] {
-	const m = messages(lang);
+	const m = messages;
 	const tableNumber = new Map(sources.map((source) => [source.source_id, source.table_number]));
 	const header = [
 		m.fiscalYear,
@@ -232,7 +214,7 @@ export function figuresCsv(
 	];
 	const rows = lines.flatMap((line) =>
 		years.map((year, index) => [
-			fiscalYearLabel(year, lang),
+			fiscalYearLabel(year),
 			line.label,
 			line.series.values[measure][index],
 			line.series.revision_status[index],
@@ -254,20 +236,19 @@ export function measureNotes(
 	years: number[],
 	shownYearIndexes: number[],
 	measure: Measure,
-	baseYear: number,
-	lang: Language
+	baseYear: number
 ): string[] {
-	const m = messages(lang);
+	const m = messages;
 	const notes: string[] = [];
 	if (isInflationAdjusted(measure)) {
-		notes.push(m.inBaseYearDollars(fiscalYearLabel(baseYear, lang)));
+		notes.push(m.inBaseYearDollars(fiscalYearLabel(baseYear)));
 	}
 	if (measure === 'percent_of_gdp') {
 		const partial = shownYearIndexes.filter((index) =>
 			lines.some((line) => line.series.gdp_method[index] === 'partial')
 		);
 		for (const index of partial) {
-			notes.push(m.partialGdp(fiscalYearLabel(years[index], lang)));
+			notes.push(m.partialGdp(fiscalYearLabel(years[index])));
 		}
 	}
 	return notes;

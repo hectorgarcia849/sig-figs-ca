@@ -1,4 +1,4 @@
-<!-- The privacy statement, in English. The French version (PrivacyFr.svelte) says the same. -->
+<!-- The privacy statement: what the site does (and does not do) with visitors' information. -->
 <p>
 	This site does not use cookies, does not track visitors and has no analytics. It has no accounts
 	or forms, so it never asks for personal information.

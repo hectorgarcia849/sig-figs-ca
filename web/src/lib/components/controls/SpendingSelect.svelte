@@ -2,23 +2,21 @@
 	// "Spending on": total spending, one of the 10 functions, or a sub-function.
 	// Each function is a group in the list, starting with the whole function,
 	// followed by its sub-functions.
-	import { localName, messages, type Language } from '#lib/i18n/index.ts';
+	import { messages } from '#lib/text/messages.ts';
 	import { TOTAL } from '#lib/model/compare.ts';
 	import type { GovernmentFunction } from '#lib/model/types.ts';
 
 	let {
-		lang,
 		functions,
 		value,
 		onchange
 	}: {
-		lang: Language;
 		functions: GovernmentFunction[];
 		value: string;
 		onchange: (spending: string) => void;
 	} = $props();
 
-	const m = $derived(messages(lang));
+	const m = messages;
 	const id = $props.id();
 	const groups = $derived(
 		functions
@@ -35,12 +33,10 @@
 	<select {id} {value} onchange={(event) => onchange(event.currentTarget.value)}>
 		<option value={TOTAL}>{m.comparePage.total}</option>
 		{#each groups as { parent, parts } (parent.function_id)}
-			<optgroup label={localName(parent, lang)}>
-				<option value={parent.function_id}
-					>{m.comparePage.wholeFunction(localName(parent, lang))}</option
-				>
+			<optgroup label={parent.name_en}>
+				<option value={parent.function_id}>{m.comparePage.wholeFunction(parent.name_en)}</option>
 				{#each parts as part (part.function_id)}
-					<option value={part.function_id}>{localName(part, lang)}</option>
+					<option value={part.function_id}>{part.name_en}</option>
 				{/each}
 			</optgroup>
 		{/each}

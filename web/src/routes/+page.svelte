@@ -9,13 +9,13 @@
 	import YearSelect from '#lib/components/controls/YearSelect.svelte';
 	import { figureTile } from '#lib/charts/figures.ts';
 	import { FEDERAL } from '#lib/model/governments.ts';
-	import { messages } from '#lib/i18n/index.ts';
+	import { messages } from '#lib/text/messages.ts';
 	import { sumSeries } from '#lib/model/totals.ts';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
 
-	const m = $derived(messages(data.lang));
+	const m = messages;
 	const measure = $derived(choices.measure ?? 'amount');
 	const year = $derived(choices.year ?? data.years.at(-1)!);
 	const yearIndex = $derived(data.years.indexOf(year));
@@ -25,17 +25,17 @@
 		{
 			label: m.federalOwnSpending,
 			series: sumSeries(data.federalOwn),
-			href: resolve('/[lang=lang]/governments/[code]', { lang: data.lang, code: FEDERAL })
+			href: resolve('/governments/[code]', { code: FEDERAL })
 		},
 		{
 			label: m.allProvinces,
 			series: sumSeries(data.allProvinces),
-			href: resolve('/[lang=lang]/governments', { lang: data.lang })
+			href: resolve('/governments')
 		}
 	]);
 	const whoSpends = $derived(
 		parts.map((part) => ({
-			...figureTile(part.label, part.series, measure, data.years, yearIndex, data.lang),
+			...figureTile(part.label, part.series, measure, data.years, yearIndex),
 			href: part.href
 		}))
 	);
@@ -50,17 +50,11 @@
 <p class="intro">{m.homeIntro}</p>
 
 <Switches>
-	<MeasureChoice lang={data.lang} value={measure} onchange={(value) => (choices.measure = value)} />
-	<YearSelect
-		lang={data.lang}
-		years={data.years}
-		value={year}
-		onchange={(value) => (choices.year = value)}
-	/>
+	<MeasureChoice value={measure} onchange={(value) => (choices.measure = value)} />
+	<YearSelect years={data.years} value={year} onchange={(value) => (choices.year = value)} />
 </Switches>
 
 <SpendingOverview
-	lang={data.lang}
 	name={m.allGovernments}
 	fileName="canada-all-governments"
 	series={data.canada}

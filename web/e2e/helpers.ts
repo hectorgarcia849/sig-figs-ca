@@ -7,7 +7,7 @@ import type { Page } from '@playwright/test';
 // "moderate" ones, which are worth reading but do not block a release.
 const BLOCKING_IMPACTS = ['serious', 'critical'];
 
-/** Every page of the built site, as an address like /en/governments/on, from its sitemap. */
+/** Every page of the built site, as an address like /governments/on, from its sitemap. */
 export function sitemapAddresses(): string[] {
 	const sitemap = readFileSync('build/sitemap.xml', 'utf-8');
 	return [...sitemap.matchAll(/<loc>([^<]+)<\/loc>/g)].map((match) => new URL(match[1]).pathname);

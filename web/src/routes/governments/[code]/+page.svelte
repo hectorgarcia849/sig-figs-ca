@@ -12,11 +12,11 @@
 	import Switches from '#lib/components/controls/Switches.svelte';
 	import YearSelect from '#lib/components/controls/YearSelect.svelte';
 	import { figureTile, type KeyFigure } from '#lib/charts/figures.ts';
-	import { formatTotal } from '#lib/i18n/format.ts';
+	import { formatTotal } from '#lib/text/format.ts';
 	import { resolve } from '$app/paths';
 	import { governmentsAlongside, startingQuery } from '#lib/model/compare.ts';
 	import { FEDERAL } from '#lib/model/governments.ts';
-	import { messages } from '#lib/i18n/index.ts';
+	import { messages } from '#lib/text/messages.ts';
 	import { isInflationAdjusted } from '#lib/model/measures.ts';
 	import { governmentName } from '#lib/model/names.ts';
 	import { sumSeries } from '#lib/model/totals.ts';
@@ -24,8 +24,8 @@
 
 	let { data }: PageProps = $props();
 
-	const m = $derived(messages(data.lang));
-	const name = $derived(governmentName(data.jurisdictions, data.code, data.lang));
+	const m = messages;
+	const name = $derived(governmentName(data.jurisdictions, data.code));
 	const isFederal = $derived(data.code === FEDERAL);
 	const measure = $derived(choices.measure ?? 'amount');
 	const year = $derived(choices.year ?? data.years.at(-1)!);
@@ -54,7 +54,7 @@
 			if (amounts.some((amount) => amount === null)) return [];
 			const sum = amounts.reduce((total: number, amount) => total + amount!, 0);
 			const label = transfers === 'included' ? m.transferredToOthers : m.transferredLeftOut;
-			return [{ label, value: formatTotal(sum, data.lang) }];
+			return [{ label, value: formatTotal(sum) }];
 		}
 		// Comparing with all provinces only makes sense province-wide: the
 		// provincial government alone is a different thing to count.
@@ -66,8 +66,7 @@
 				sumSeries(data.allProvinces),
 				perPerson,
 				data.years,
-				yearIndex,
-				data.lang
+				yearIndex
 			)
 		];
 	});
@@ -75,14 +74,7 @@
 	const viewNote = $derived(isFederal ? m.transfersNotes[transfers] : m.viewNotes[view]);
 	const municipal = $derived(
 		!isFederal && view === 'provincial_government' && data.municipalTransfers.length > 0
-			? figureTile(
-					m.totalReceived,
-					data.municipalTransfers[0],
-					measure,
-					data.years,
-					yearIndex,
-					data.lang
-				)
+			? figureTile(m.totalReceived, data.municipalTransfers[0], measure, data.years, yearIndex)
 			: null
 	);
 </script>
@@ -98,7 +90,7 @@
 		<!-- A resolved address plus the comparison's query. -->
 		<!-- eslint-disable svelte/no-navigation-without-resolve -->
 		<a
-			href={`${resolve('/[lang=lang]/compare', { lang: data.lang })}?${startingQuery({ governments: governmentsAlongside(data.code) })}`}
+			href={`${resolve('/compare')}?${startingQuery({ governments: governmentsAlongside(data.code) })}`}
 			>{m.comparePage.compareWithOthers}</a
 		>
 		<!-- eslint-enable svelte/no-navigation-without-resolve -->
@@ -129,17 +121,11 @@
 			onchange={(value) => (choices.provinceView = value)}
 		/>
 	{/if}
-	<MeasureChoice lang={data.lang} value={measure} onchange={(value) => (choices.measure = value)} />
-	<YearSelect
-		lang={data.lang}
-		years={data.years}
-		value={year}
-		onchange={(value) => (choices.year = value)}
-	/>
+	<MeasureChoice value={measure} onchange={(value) => (choices.measure = value)} />
+	<YearSelect years={data.years} value={year} onchange={(value) => (choices.year = value)} />
 </Switches>
 
 <SpendingOverview
-	lang={data.lang}
 	{name}
 	fileName={`${data.code}-${isFederal ? `transfers-${transfers}` : view}`}
 	series={shown}

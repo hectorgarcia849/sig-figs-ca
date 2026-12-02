@@ -1,19 +1,18 @@
 /**
- * The site's interface text in English.
+ * The site's interface text.
  *
  * Names of governments and functions are not here: they come from Statistics
- * Canada's own English and French labels in the data. The French file must
- * have exactly the same keys, or the build fails.
+ * Canada's own English labels in the data.
  */
-export const en = {
-	siteName: 'Public Spending Tracker',
+export const messages = {
+	siteName: 'SigFigs',
 	siteDescription:
 		'What Canadian governments spend, by function of government. Every figure links to its source.',
 	skipToContent: 'Skip to main content',
+	// The light/dark switch names the mode it switches to.
+	switchToLight: 'Light mode',
+	switchToDark: 'Dark mode',
 	mainNavigation: 'Main navigation',
-
-	// The link to the same page in the other language.
-	otherLanguageName: 'Français',
 
 	home: 'Home',
 	homeTitle: 'Government spending in Canada',
@@ -251,7 +250,6 @@ export const en = {
 		intro:
 			'News releases and backgrounders the Government of Canada published on Canada.ca, newest first. Each title links to the announcement on Canada.ca.',
 		citationNote: 'Titles and links only: read each announcement in full on Canada.ca.',
-		languageNote: '',
 		month: 'Month',
 		type: 'Type',
 		allTypes: 'All types',
@@ -269,7 +267,7 @@ export const en = {
 		none: 'No announcements yet.',
 		loading: 'Loading this month…',
 		loadFailed: 'This month could not be loaded. Check your connection and reload the page.',
-		otherLanguageVersion: 'French version',
+		englishVersion: 'English version',
 		source: 'Source: Government of Canada (Canada.ca).',
 		terms: 'Terms of use'
 	},
@@ -277,11 +275,8 @@ export const en = {
 	notFound: {
 		title: 'Page not found',
 		text: 'There is no page at this address. It may have moved, or the address may be mistyped.',
-		home: 'Go to the English home page'
+		home: 'Go to the home page'
 	},
 	licenceStatement:
 		'Contains information from Statistics Canada, used under the Open Government Licence – Canada. This does not constitute an endorsement by Statistics Canada of this site:'
 };
-
-/** The shape every language's messages must have. */
-export type Messages = typeof en;

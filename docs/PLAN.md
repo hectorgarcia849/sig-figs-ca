@@ -32,7 +32,7 @@ depends on.
 | Secondary tags | Economic type, who benefits, region, our own themes |
 | History | As far back as clean data allows; no PDF digging |
 | Revisions | Every figure is stored with the Statistics Canada release it came from |
-| Languages | Bilingual data; basic free machine translation for French interface text |
+| Languages | The site is English only (changed 2026-12-02, see Site redesign; it was bilingual) |
 | Accessibility | WCAG 2.1 AA |
 
 ## Spending views
@@ -120,6 +120,8 @@ per person, and share of GDP. They are defined once in `schema/serving.sql`.
 | M6 | **Explorer:** government → party → function → measure → recipient → source | 1–2 |
 | M7 | **Global context:** OECD and IMF comparisons, economic backdrop | context |
 | M8+ | **Paid tier:** economic multipliers, simulations with ranges, program evaluations, API and exports | 3–4 |
+
+The site redesign (see "Site redesign" below) comes before M2.
 
 ## M1 technical design
 
@@ -231,7 +233,8 @@ spec so the front end cannot drift from it.
   behind an advanced toggle.
 - Addresses shared across languages: `/en/governments/on`, `/fr/governments/on`.
   The federal page is `/en/governments/federal`. `/` is a bilingual welcome
-  page with English and Français side by side.
+  page with English and Français side by side. (Replaced by the site
+  redesign: English only, no language prefix, and a new home page at `/`.)
 - Every chart: takeaway title, "view as table", source line, CSV download, units
   shown, colour-blind-safe palette. Charts are drawn into the HTML at build time
   (Observable Plot with linkedom) and redrawn in the browser when a switch changes.
@@ -358,6 +361,92 @@ follow the same rules.
   the English titles for now, with a note and a link to each French version.
   Articles whose page is not downloaded yet show "Department not yet known".
 
+## Site redesign (agreed 2026-12-02)
+
+A restructure and new look for sigfigs.ca, done before M2. Mockups are in a
+private design canvas (Washington Post layout).
+
+**Content types.** Four kinds, and the nav is Stories · Ideas · Claims ·
+Trackers · About. Each item opens its own listing page (`/stories`, `/ideas`,
+`/claims`, `/trackers`, `/about`); the home page mixes them.
+
+| Type | What it is | Data |
+|---|---|---|
+| Story | A data story: a quantitative investigation, often with a scrolling chart | Frozen CSVs inside the piece |
+| Idea | An essay engaging with economic thought; words and mostly photographs | Usually none |
+| Claim | A short response to a claim about a political event seen on social media; can run longer when needed | A figure or two, with sources |
+| Tracker | Live pages fed by the pipeline (the current pages) | The build's data |
+
+**Home page.** A masthead ("SigFigs" with a typed-in title and subtitle), the
+section nav, then Stories and Ideas together as one row each (words on the
+left, a large picture on the right), Claims in a right-hand column, and the
+Trackers as a full-width band.
+
+**Look.**
+- Colours: "Newsprint". Dark by default (page #121212, text #F3F1EC, gold
+  accent #E3B341); light mode "Paper" (page #FAF8F3, ochre accent #8F5500).
+  A switch changes modes and the choice is remembered.
+- Charts and photos may use colours beyond the site palette, from a
+  colour-blind-checked set of series colours with a version for each mode.
+  An entity keeps its colour across charts.
+- Type: Source Serif 4 and Inter, self-hosted (the security policy blocks
+  other domains).
+
+**Language.** The whole site is English only. The French pages and the
+language prefix in addresses go; old `/en/` and `/fr/` addresses are not
+redirected, because no links to them had been shared.
+
+**Story workshop.** Stories, Ideas and Claims are researched anywhere, with
+data from any source. Nothing ties them to the pipeline.
+- A finished piece is a folder copied into
+  `web/src/content/<stories|ideas|claims>/<slug>/`: a Markdown file, its
+  frozen data (`data/`) and photos (`images/`). Its details (title, date,
+  sources, home-page picture) sit in the Markdown file's header.
+- **One renderer:** the site draws every piece with its shared styles and chart
+  components, so a style change reaches every piece, old and new. Pieces are
+  previewed with the site's dev server.
+- Pieces are written in Markdown with chart blocks (mdsvex). Charts come from a
+  shared library; a chart made for one story lives in that story's `charts/`
+  folder, built from the shared chart frame, colour names and helpers. A
+  chart used by a second piece moves into the shared library.
+- The build checks every piece and stops on a problem: a chart without a
+  listed source, a photo without alt text, credit or licence, a missing
+  home-page picture, or a claim's short answer over about 200 characters.
+- **Claims:** the claim is paraphrased fairly (no names, handles or links to the
+  original post; the original link is kept out of this public repository).
+  The header holds the claim, the verdict, a short answer for the home page,
+  where it was seen (for example "Social media, November 2026") and the date
+  it was checked. The home page shows the short version; the claim's own page
+  holds the full response.
+- **Verdicts:** in words only, with no colour scale: True, Mostly true,
+  Missing context, Not quite, No. They are kept in one list so it can be
+  revised, and a claim may give a custom verdict when none fits.
+
+**Build order.** Each step leaves a working site.
+
+1. **English only** (built 2026-12-02): pages moved out of the `[lang]`
+   folder to plain addresses (`/governments/on`); French text, the language
+   switcher and the bilingual welcome page are gone; interface text lives in
+   `web/src/lib/text/`.
+2. **New look** (built 2026-12-02): Newsprint colours in `app.css`, dark by
+   default, with a light/dark switch remembered in the browser
+   (`web/static/theme.js`, which runs before the page is drawn and also works
+   on the "page not found" page); Inter and Source Serif 4, self-hosted from
+   the Fontsource packages; the "SigFigs" masthead, nav and footer. Charts
+   already use the series colours: they are drawn with the light values and
+   switched to CSS variables, so they follow the mode. The page checks run the
+   accessibility tests in both modes.
+3. **Home page and listing pages:** the layout above with the typed title;
+   `/stories`, `/ideas`, `/claims`, `/trackers`, `/about`.
+4. **Workshop plumbing:** mdsvex and the content folders; the piece checks in
+   the build; the chart frame, the scrolling-chart block and the verdict list.
+5. **First pieces:** the "Seventeen years of public spending, per person" story
+   and three claims from the mockup, which use real figures; an idea once
+   photographs are ready.
+6. **Trackers restyled:** the existing pages move into the new layout; party
+   colours on the ridings map are checked against the dark page (some, such
+   as the Conservative navy, are faint on it).
+
 ## Deferred topics
 
 - Visitor analytics (none at launch; wanted later. Quebec's privacy law
@@ -367,7 +456,6 @@ follow the same rules.
   information, so Quebec's privacy law duties, a privacy contact and an
   updated privacy page; the site would no longer be purely static)
 - Monitoring: uptime checks, error reporting
-- Visual identity: typography, colours, chart style guide
 - Security basics: dependency updates, least-privilege service accounts
 - Governing-party band on trend charts
 - Ridings page, next round: show how a riding's result changed from one
@@ -392,3 +480,5 @@ Statistics Canada data is used under the Open Government Licence – Canada,
 which allows commercial use with attribution. The code is under the MIT
 licence. The figures the site publishes (pages and CSV downloads) are under
 Creative Commons Attribution 4.0, crediting the site and Statistics Canada.
+The fonts (Inter, Source Serif 4) are under the SIL Open Font License 1.1,
+which allows serving them from the site.

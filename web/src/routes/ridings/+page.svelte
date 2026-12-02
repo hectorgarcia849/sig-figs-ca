@@ -16,8 +16,8 @@
 	import RidingPanel from '#lib/components/ridings/RidingPanel.svelte';
 	import RidingSearch from '#lib/components/ridings/RidingSearch.svelte';
 	import RidingTable from '#lib/components/ridings/RidingTable.svelte';
-	import { formatCount, formatDate } from '#lib/i18n/format.ts';
-	import { localName, messages } from '#lib/i18n/index.ts';
+	import { formatCount, formatDate } from '#lib/text/format.ts';
+	import { messages } from '#lib/text/messages.ts';
 	import { provincesAndTerritories } from '#lib/model/governments.ts';
 	import {
 		DEFAULT_VIEW,
@@ -35,14 +35,14 @@
 
 	let { data }: PageProps = $props();
 
-	const m = $derived(messages(data.lang));
+	const m = messages;
 	const text = $derived(m.ridingsPage);
 	const places = $derived(provincesAndTerritories(data.jurisdictions));
 	const summaryOf = $derived(new Map(data.summaries.map((summary) => [summary.code, summary])));
 	const partyOf = (code: string) => data.parties.find((party) => party.code === code);
 	const ridingName = (code: string) => {
 		const summary = summaryOf.get(code);
-		return summary ? (data.lang === 'en' ? summary.name_en : summary.name_fr) : code;
+		return summary ? summary.name_en : code;
 	};
 
 	// The source line: Elections Canada's results by candidate for this election.
@@ -76,8 +76,7 @@
 		if (!addressRead) return;
 		const query = ridingViewQuery(view);
 		if (location.search === (query ? `?${query}` : '')) return;
-		const address =
-			resolve('/[lang=lang]/ridings', { lang: data.lang }) + (query ? `?${query}` : '');
+		const address = resolve('/ridings') + (query ? `?${query}` : '');
 		// eslint-disable-next-line svelte/no-navigation-without-resolve -- resolved above, plus the query
 		goto(address, { replace: true, shallow: true });
 	});
@@ -133,14 +132,14 @@
 	);
 	const placeName = (code: string) => {
 		const place = data.jurisdictions.find((each) => each.code === code);
-		return place ? localName(place, data.lang) : code;
+		return place ? place.name_en : code;
 	};
 
 	const intro = $derived(
 		text.intro(
-			formatCount(data.summaries.length, data.lang),
-			localName(data.election, data.lang),
-			formatDate(data.election.voting_day, data.lang)
+			formatCount(data.summaries.length),
+			data.election.name_en,
+			formatDate(data.election.voting_day)
 		)
 	);
 </script>
@@ -158,7 +157,6 @@
 	<PartyFilter
 		{counts}
 		chosen={view.parties}
-		lang={data.lang}
 		onchange={(parties) => (view = { ...view, parties })}
 	/>
 	<div class="pickers">
@@ -171,15 +169,11 @@
 			>
 				<option value="">{text.allProvinces}</option>
 				{#each places as place (place.code)}
-					<option value={place.code}>{localName(place, data.lang)}</option>
+					<option value={place.code}>{place.name_en}</option>
 				{/each}
 			</select>
 		</label>
-		<RidingSearch
-			summaries={data.summaries}
-			lang={data.lang}
-			onselect={(code) => chooseRiding(code, true)}
-		/>
+		<RidingSearch summaries={data.summaries} onselect={(code) => chooseRiding(code, true)} />
 	</div>
 </Switches>
 
@@ -193,7 +187,7 @@
 				isInProvince={(code, province) => summaryOf.get(code)?.jurisdiction === province}
 				describe={(code) => {
 					const party = summaryOf.get(code)?.party ?? '';
-					return `${ridingName(code)} – ${partyShortName(partyOf(party), party, data.lang)}`;
+					return `${ridingName(code)} – ${partyShortName(partyOf(party), party)}`;
 				}}
 				selected={view.riding}
 				province={view.province}
@@ -221,7 +215,6 @@
 				{candidatesFailed}
 				parties={data.parties}
 				{source}
-				lang={data.lang}
 				onclose={() => chooseRiding(null)}
 			/>
 		{:else}
@@ -235,7 +228,6 @@
 	total={data.summaries.length}
 	parties={data.parties}
 	jurisdictions={data.jurisdictions}
-	lang={data.lang}
 	onselect={(code) => chooseRiding(code, true)}
 />
 

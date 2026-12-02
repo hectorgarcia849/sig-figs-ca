@@ -8,14 +8,13 @@
 	import type { Snippet } from 'svelte';
 	import { downloadCsv, type CsvValue } from '#lib/charts/csv.ts';
 	import type { TableData } from '#lib/charts/figures.ts';
-	import { formatDate } from '#lib/i18n/format.ts';
-	import { messages, type Language } from '#lib/i18n/index.ts';
+	import { formatDate } from '#lib/text/format.ts';
+	import { messages } from '#lib/text/messages.ts';
 	import type { Source } from '#lib/model/types.ts';
 	import DataTable from './DataTable.svelte';
 
 	let {
 		title,
-		lang,
 		table,
 		sources,
 		csv,
@@ -23,7 +22,6 @@
 		children
 	}: {
 		title: string;
-		lang: Language;
 		table: TableData;
 		sources: Source[]; // the tables the figures come from
 		csv: { fileName: string; rows: CsvValue[][] };
@@ -31,7 +29,7 @@
 		children: Snippet; // the chart
 	} = $props();
 
-	const m = $derived(messages(lang));
+	const m = messages;
 	const headingId = $props.id();
 </script>
 
@@ -42,7 +40,7 @@
 
 	<details>
 		<summary>{m.viewAsTable}</summary>
-		<DataTable {table} caption={title} {lang} />
+		<DataTable {table} caption={title} />
 	</details>
 
 	<figcaption>
@@ -55,8 +53,8 @@
 				{m.tableWord}
 				<!-- A link to Statistics Canada, not a page of this site. -->
 				<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -->
-				<a href={lang === 'en' ? source.url_en : source.url_fr}>{source.table_number}</a>,
-				{m.releasedOn(formatDate(source.release, lang))}
+				<a href={source.url_en}>{source.table_number}</a>,
+				{m.releasedOn(formatDate(source.release))}
 			</p>
 		{/each}
 		<button type="button" onclick={() => downloadCsv(csv.fileName, csv.rows)}>

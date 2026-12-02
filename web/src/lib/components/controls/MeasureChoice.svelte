@@ -1,16 +1,12 @@
 <script lang="ts">
 	// The measure switch: dollars, adjusted for inflation, per person, share of GDP.
-	import { messages, type Language } from '#lib/i18n/index.ts';
+	import { messages } from '#lib/text/messages.ts';
 	import { MEASURES, type Measure } from '#lib/model/measures.ts';
 	import ChoiceGroup from './ChoiceGroup.svelte';
 
-	let {
-		lang,
-		value,
-		onchange
-	}: { lang: Language; value: Measure; onchange: (measure: Measure) => void } = $props();
+	let { value, onchange }: { value: Measure; onchange: (measure: Measure) => void } = $props();
 
-	const m = $derived(messages(lang));
+	const m = messages;
 	const options = $derived(
 		MEASURES.map((measure) => ({ value: measure, label: m.measures[measure] }))
 	);

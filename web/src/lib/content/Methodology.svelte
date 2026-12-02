@@ -1,4 +1,4 @@
-<!-- The methodology, in English. The French version (MethodologyFr.svelte) says the same. -->
+<!-- The methodology: how the figures are made. -->
 <section>
 	<h2>What the figures are</h2>
 	<p>

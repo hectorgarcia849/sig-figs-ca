@@ -3,21 +3,19 @@
 	// column and row, numbers lined up on the right, and preliminary (p) and
 	// revised (r) figures marked.
 	import type { TableData } from '#lib/charts/figures.ts';
-	import { messages, type Language } from '#lib/i18n/index.ts';
+	import { messages } from '#lib/text/messages.ts';
 
 	let {
 		table,
 		caption,
-		lang,
 		captionShown = true
 	}: {
 		table: TableData;
 		caption: string;
-		lang: Language;
 		captionShown?: boolean; // false when a heading just above already says the same
 	} = $props();
 
-	const m = $derived(messages(lang));
+	const m = messages;
 	const hasMarks = $derived(table.rows.some((row) => row.cells.some((cell) => cell.mark)));
 </script>
 

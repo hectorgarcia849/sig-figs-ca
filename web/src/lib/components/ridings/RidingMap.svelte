@@ -333,12 +333,12 @@
 	}
 
 	.riding-borders {
-		stroke: #ffffff;
+		stroke: var(--color-background);
 		stroke-width: 0.5;
 	}
 
 	.province-borders {
-		stroke: #ffffff;
+		stroke: var(--color-background);
 		stroke-width: 1.5;
 	}
 

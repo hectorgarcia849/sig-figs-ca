@@ -2,21 +2,20 @@
 	// Find a riding by typing part of its name (English, French, or its name on
 	// election day), ignoring accents and dashes. Matches appear as a list of
 	// buttons under the box; pressing one chooses that riding.
-	import { messages, type Language } from '#lib/i18n/index.ts';
+	import { messages } from '#lib/text/messages.ts';
 	import { searchRidings, type RidingSummary } from '#lib/model/ridings.ts';
 
 	interface Props {
 		summaries: RidingSummary[];
-		lang: Language;
 		onselect: (code: string) => void;
 	}
 
-	let { summaries, lang, onselect }: Props = $props();
+	let { summaries, onselect }: Props = $props();
 
-	const text = $derived(messages(lang).ridingsPage);
+	const text = messages.ridingsPage;
 	let search = $state('');
-	const matches = $derived(searchRidings(summaries, search, lang));
-	const name = (summary: RidingSummary) => (lang === 'en' ? summary.name_en : summary.name_fr);
+	const matches = $derived(searchRidings(summaries, search));
+	const name = (summary: RidingSummary) => summary.name_en;
 
 	function choose(code: string) {
 		onselect(code);

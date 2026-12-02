@@ -34,8 +34,8 @@
 	import { rankingChart } from '#lib/charts/ranking.ts';
 	import { highestPlaceTitle } from '#lib/charts/titles.ts';
 	import { trendChart } from '#lib/charts/trend.ts';
-	import { fiscalYearLabel } from '#lib/i18n/format.ts';
-	import { localName, messages } from '#lib/i18n/index.ts';
+	import { fiscalYearLabel } from '#lib/text/format.ts';
+	import { messages } from '#lib/text/messages.ts';
 	import {
 		ALL_GOVERNMENTS,
 		ALL_PROVINCES,
@@ -57,7 +57,7 @@
 
 	let { data }: PageProps = $props();
 
-	const m = $derived(messages(data.lang));
+	const m = messages;
 	const places = $derived(provincesAndTerritories(data.jurisdictions));
 	const provinceCodes = $derived(places.map((place) => place.code));
 
@@ -72,13 +72,13 @@
 			label: m.comparePage.groups.provinces,
 			options: places
 				.filter((place) => place.kind === 'province')
-				.map((place) => ({ code: place.code, label: localName(place, data.lang) }))
+				.map((place) => ({ code: place.code, label: place.name_en }))
 		},
 		{
 			label: m.comparePage.groups.territories,
 			options: places
 				.filter((place) => place.kind === 'territory')
-				.map((place) => ({ code: place.code, label: localName(place, data.lang) }))
+				.map((place) => ({ code: place.code, label: place.name_en }))
 		},
 		{
 			label: m.comparePage.groups.combined,
@@ -116,7 +116,7 @@
 		if (!addressRead) return;
 		const query = comparisonQuery(comparison);
 		if (location.search === `?${query}`) return;
-		const address = `${resolve('/[lang=lang]/compare', { lang: data.lang })}?${query}`;
+		const address = `${resolve('/compare')}?${query}`;
 		// eslint-disable-next-line svelte/no-navigation-without-resolve -- resolved above, plus the query
 		goto(address, { replace: true, shallow: true });
 	});
@@ -162,7 +162,7 @@
 	const measure = $derived(comparison.measure);
 	const yearIndex = $derived(data.years.indexOf(comparison.year));
 	const allYears = $derived(data.years.map((_, index) => index));
-	const nameOf = (code: string) => comparedName(data.jurisdictions, code, data.lang);
+	const nameOf = (code: string) => comparedName(data.jurisdictions, code);
 
 	const lines: Line[] = $derived(
 		series
@@ -189,24 +189,19 @@
 	const spendingName = $derived(
 		comparison.spending === TOTAL
 			? m.comparePage.total
-			: functionName(data.functions, comparison.spending, data.lang)
+			: functionName(data.functions, comparison.spending)
 	);
 	const trendTitle = $derived(
 		m.titles.compareOverTime(
 			spendingName,
 			m.measurePhrases[measure],
-			fiscalYearLabel(data.years[0], data.lang),
-			fiscalYearLabel(data.years.at(-1)!, data.lang)
+			fiscalYearLabel(data.years[0]),
+			fiscalYearLabel(data.years.at(-1)!)
 		)
 	);
-	const rankingTitle = $derived(
-		highestPlaceTitle(spendingName, bars, measure, comparison.year, data.lang)
-	);
+	const rankingTitle = $derived(highestPlaceTitle(spendingName, bars, measure, comparison.year));
 	const changeHeading = $derived(
-		m.comparePage.changeHeading(
-			fiscalYearLabel(data.years[0], data.lang),
-			fiscalYearLabel(comparison.year, data.lang)
-		)
+		m.comparePage.changeHeading(fiscalYearLabel(data.years[0]), fiscalYearLabel(comparison.year))
 	);
 
 	const notes = $derived([
@@ -226,9 +221,7 @@
 			data.sources
 		)
 	);
-	const csvRows = $derived(
-		figuresCsv(lines, data.years, m.government, measure, data.lang, data.sources)
-	);
+	const csvRows = $derived(figuresCsv(lines, data.years, m.government, measure, data.sources));
 	const csvName = $derived(`compare-${comparison.spending}-${measure}.csv`);
 
 	// --- Sharing ------------------------------------------------------------------
@@ -261,23 +254,17 @@
 
 <Switches>
 	<GovernmentPicker
-		lang={data.lang}
 		{groups}
 		chosen={comparison.governments}
 		max={MAX_COMPARED}
 		onchange={(governments) => choose({ governments })}
 	/>
 	<SpendingSelect
-		lang={data.lang}
 		functions={data.functions}
 		value={comparison.spending}
 		onchange={(spending) => choose({ spending })}
 	/>
-	<MeasureChoice
-		lang={data.lang}
-		value={measure}
-		onchange={(value) => choose({ measure: value })}
-	/>
+	<MeasureChoice value={measure} onchange={(value) => choose({ measure: value })} />
 	{#if hasProvinces}
 		<ChoiceGroup
 			legend={m.comparePage.provinces}
@@ -310,12 +297,7 @@
 			onchange={(transfers: Transfers) => choose({ transfers })}
 		/>
 	{/if}
-	<YearSelect
-		lang={data.lang}
-		years={data.years}
-		value={comparison.year}
-		onchange={(year) => choose({ year })}
-	/>
+	<YearSelect years={data.years} value={comparison.year} onchange={(year) => choose({ year })} />
 	<div class="share">
 		<button type="button" onclick={copyLink}>{m.comparePage.copyLink}</button>
 		<span role="status">{copyMessage}</span>
@@ -329,45 +311,36 @@
 {:else if lines.length > 0}
 	<ChartFigure
 		title={trendTitle}
-		lang={data.lang}
-		table={trendTable(lines, data.years, measure, data.lang)}
+		table={trendTable(lines, data.years, measure)}
 		{sources}
-		notes={[
-			...measureNotes(lines, data.years, allYears, measure, data.build.baseYear, data.lang),
-			...notes
-		]}
+		notes={[...measureNotes(lines, data.years, allYears, measure, data.build.baseYear), ...notes]}
 		csv={{ fileName: csvName, rows: csvRows }}
 	>
 		<Chart
-			chart={(width) => trendChart(lines, data.years, measure, data.lang, width)}
+			chart={(width) => trendChart(lines, data.years, measure, width)}
 			description={trendTitle}
 		/>
 	</ChartFigure>
 
 	<ChartFigure
 		title={rankingTitle}
-		lang={data.lang}
-		table={rankingTable(bars, m.government, measure, data.lang)}
+		table={rankingTable(bars, m.government, measure)}
 		{sources}
 		notes={[
-			...measureNotes(lines, data.years, [yearIndex], measure, data.build.baseYear, data.lang),
+			...measureNotes(lines, data.years, [yearIndex], measure, data.build.baseYear),
 			...notes
 		]}
 		csv={{ fileName: csvName, rows: csvRows }}
 	>
-		<Chart
-			chart={(width) => rankingChart(bars, measure, data.lang, width)}
-			description={rankingTitle}
-		/>
+		<Chart chart={(width) => rankingChart(bars, measure, width)} description={rankingTitle} />
 	</ChartFigure>
 
 	<section class="change" aria-labelledby="change-heading">
 		<h2 id="change-heading">{changeHeading}</h2>
 		<DataTable
-			table={changeTable(rankedLines, data.years, 0, yearIndex, m.government, measure, data.lang)}
+			table={changeTable(rankedLines, data.years, 0, yearIndex, m.government, measure)}
 			caption={changeHeading}
 			captionShown={false}
-			lang={data.lang}
 		/>
 	</section>
 {/if}

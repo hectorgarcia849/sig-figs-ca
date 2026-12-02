@@ -62,10 +62,7 @@ describe('filters', () => {
 	const november = announcementsIn(ITEMS, '2026-11');
 
 	it('lists the departments named in a month, alphabetically', () => {
-		expect(departmentsIn(november, 'en')).toEqual([
-			'Department of Finance Canada',
-			'Health Canada'
-		]);
+		expect(departmentsIn(november)).toEqual(['Department of Finance Canada', 'Health Canada']);
 	});
 
 	it('keeps announcements of the chosen type and department', () => {
