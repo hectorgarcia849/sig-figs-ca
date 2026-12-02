@@ -1,57 +1,95 @@
 <script lang="ts">
-	// The welcome page at /: both languages side by side, as on Government of
-	// Canada sites. Each half is marked with its language for screen readers.
+	// Home: what all governments in Canada spend, counting each dollar once.
 	import { resolve } from '$app/paths';
-	import LanguageLinks from '#lib/components/LanguageLinks.svelte';
-	import { en } from '#lib/i18n/en.ts';
-	import { fr } from '#lib/i18n/fr.ts';
+	import { choices } from '#lib/state/choices.svelte.ts';
+	import KeyFigures from '#lib/components/KeyFigures.svelte';
+	import SpendingOverview from '#lib/components/SpendingOverview.svelte';
+	import MeasureChoice from '#lib/components/controls/MeasureChoice.svelte';
+	import Switches from '#lib/components/controls/Switches.svelte';
+	import YearSelect from '#lib/components/controls/YearSelect.svelte';
+	import { figureTile } from '#lib/charts/figures.ts';
+	import { FEDERAL } from '#lib/model/governments.ts';
+	import { messages } from '#lib/i18n/index.ts';
+	import { sumSeries } from '#lib/model/totals.ts';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
+
+	const m = $derived(messages(data.lang));
+	const measure = $derived(choices.measure ?? 'amount');
+	const year = $derived(choices.year ?? data.years.at(-1)!);
+	const yearIndex = $derived(data.years.indexOf(year));
+
+	// Who spends it: federal own spending + all provinces and territories = all governments.
+	const parts = $derived([
+		{
+			label: m.federalOwnSpending,
+			series: sumSeries(data.federalOwn),
+			href: resolve('/[lang=lang]/governments/[code]', { lang: data.lang, code: FEDERAL })
+		},
+		{
+			label: m.allProvinces,
+			series: sumSeries(data.allProvinces),
+			href: resolve('/[lang=lang]/governments', { lang: data.lang })
+		}
+	]);
+	const whoSpends = $derived(
+		parts.map((part) => ({
+			...figureTile(part.label, part.series, measure, data.years, yearIndex, data.lang),
+			href: part.href
+		}))
+	);
 </script>
 
-<LanguageLinks
-	siteUrl={data.siteUrl}
-	address="/"
-	addresses={{ en: '/en', fr: '/fr' }}
-	includeWelcomePage
-/>
-
 <svelte:head>
-	<title>{en.siteName} | {fr.siteName}</title>
-	<meta name="description" content={en.siteDescription} />
+	<title>{m.homeTitle} | {m.siteName}</title>
+	<meta name="description" content={m.siteDescription} />
 </svelte:head>
 
-<main class="welcome">
-	<section lang="en">
-		<h1>{en.siteName}</h1>
-		<p>{en.siteDescription}</p>
-		<a class="button" href={resolve('/[lang=lang]', { lang: 'en' })}>English</a>
-	</section>
-	<section lang="fr">
-		<h1>{fr.siteName}</h1>
-		<p>{fr.siteDescription}</p>
-		<a class="button" href={resolve('/[lang=lang]', { lang: 'fr' })}>Français</a>
-	</section>
-</main>
+<h1>{m.homeTitle}</h1>
+<p class="intro">{m.homeIntro}</p>
+
+<Switches>
+	<MeasureChoice lang={data.lang} value={measure} onchange={(value) => (choices.measure = value)} />
+	<YearSelect
+		lang={data.lang}
+		years={data.years}
+		value={year}
+		onchange={(value) => (choices.year = value)}
+	/>
+</Switches>
+
+<SpendingOverview
+	lang={data.lang}
+	name={m.allGovernments}
+	fileName="canada-all-governments"
+	series={data.canada}
+	functions={data.functions}
+	years={data.years}
+	sources={data.sources}
+	baseYear={data.build.baseYear}
+	{measure}
+	{yearIndex}
+>
+	{#snippet afterFigures()}
+		<section aria-labelledby="who-spends">
+			<h2 id="who-spends">{m.whoDelivers}</h2>
+			<KeyFigures figures={whoSpends} />
+			<p class="note">{m.whoDeliversNote}</p>
+		</section>
+	{/snippet}
+</SpendingOverview>
 
 <style>
-	.welcome {
-		display: grid;
-		grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr));
-		gap: var(--space-l);
-		max-width: var(--page-width);
-		margin: 0 auto;
-		padding: var(--space-xl) var(--space-m);
+	.intro {
+		font-size: 1.125rem;
+		max-width: 48rem;
 	}
 
-	.button {
-		display: inline-block;
-		padding: var(--space-s) var(--space-m);
-		background: var(--color-accent);
-		color: var(--color-on-accent);
-		border-radius: var(--radius);
-		text-decoration: none;
-		font-weight: 600;
+	.note {
+		color: var(--color-muted);
+		font-size: 0.875rem;
+		max-width: 48rem;
+		margin-bottom: var(--space-l);
 	}
 </style>
