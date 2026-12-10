@@ -3,7 +3,7 @@
  */
 import { governmentCodes } from '#lib/model/governments.ts';
 import { functionIds, readJurisdictions } from './data.ts';
-import { allPieces } from './pieces.ts';
+import { allPieces, piecesOf } from './pieces.ts';
 
 /** Every page, e.g. /, /governments, /governments/on. */
 export function allPageAddresses(): string[] {
@@ -22,9 +22,8 @@ export function allPageAddresses(): string[] {
 		'/trackers',
 		'/where-the-money-goes',
 		'/privacy',
-		// Ideas have no pages until the first idea is written.
-		...allPieces()
-			.filter((piece) => piece.type !== 'ideas')
-			.map((piece) => piece.address)
+		// The ideas listing joins the site with the first idea.
+		...(piecesOf('ideas').length > 0 ? ['/ideas'] : []),
+		...allPieces().map((piece) => piece.address)
 	];
 }

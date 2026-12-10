@@ -31,7 +31,13 @@ const CSV_TEXT = import.meta.glob<string>('/src/content/*/*/data/*.csv', {
 	query: '?raw',
 	import: 'default'
 });
-const IMAGE_FILES = Object.keys(import.meta.glob('/src/content/*/*/images/*'));
+// Each image's address on the built site, e.g. for an idea's picture.
+const IMAGE_URLS = import.meta.glob<string>('/src/content/*/*/images/*', {
+	eager: true,
+	query: '?url',
+	import: 'default'
+});
+const IMAGE_FILES = Object.keys(IMAGE_URLS);
 
 const PIECE_PATH = /^\/src\/content\/([^/]+)\/([^/]+)\/index\.md$/;
 // A date written in a header, as mdsvex hands it over: midnight UTC on that day.
@@ -56,7 +62,8 @@ export interface Idea extends Common {
 	type: 'ideas';
 	title: string;
 	summary: string;
-	picture: { image: string; alt: string; credit: string; licence: string };
+	// The home-page photograph: its file in images/, and its address on the built site.
+	picture: { image: string; src: string; alt: string; credit: string; licence: string };
 }
 
 export interface Claim extends Common {
@@ -102,6 +109,13 @@ export function allPieces(): Piece[] {
 	return pieces.sort((a, b) => b.date.localeCompare(a.date) || a.slug.localeCompare(b.slug));
 }
 
+/** The stories and ideas together, newest first: they share the home page's main column. */
+export function storiesAndIdeas(): (Story | Idea)[] {
+	return allPieces().filter(
+		(piece): piece is Story | Idea => piece.type === 'stories' || piece.type === 'ideas'
+	);
+}
+
 /** The pieces of one type, newest first. */
 export function piecesOf<Type extends PieceType>(type: Type): Extract<Piece, { type: Type }>[] {
 	return allPieces().filter(
@@ -132,7 +146,7 @@ function toPiece(type: PieceType, slug: string, header: Record<string, unknown>)
 				type,
 				title: header.title as string,
 				summary: header.summary as string,
-				picture: header.picture as Idea['picture']
+				picture: ideaPicture(slug, header.picture as Omit<Idea['picture'], 'src'>)
 			};
 		case 'claims':
 			return {
@@ -149,6 +163,11 @@ function toPiece(type: PieceType, slug: string, header: Record<string, unknown>)
 /** A story's home-page picture, with its CSV read (the checks made sure it exists). */
 function storyPicture(slug: string, picture: { data: string; alt: string }): Story['picture'] {
 	return { ...picture, csv: CSV_TEXT[`/src/content/stories/${slug}/data/${picture.data}`] ?? '' };
+}
+
+/** An idea's home-page photograph, with its address (the checks made sure it exists). */
+function ideaPicture(slug: string, picture: Omit<Idea['picture'], 'src'>): Idea['picture'] {
+	return { ...picture, src: IMAGE_URLS[`/src/content/ideas/${slug}/images/${picture.image}`] };
 }
 
 /**

@@ -1,10 +1,10 @@
 <script lang="ts">
-	// Home: stories as rows, newest first, with the claims down the right, then
+	// Home: stories and ideas as rows, newest first, with the claims down the right, then
 	// the trackers as a band across the page. The title and subtitle are in the
 	// masthead (see +layout.svelte).
 	import { resolve } from '$app/paths';
 	import ClaimEntry from '#lib/components/listings/ClaimEntry.svelte';
-	import StoryRow from '#lib/components/listings/StoryRow.svelte';
+	import PieceRow from '#lib/components/listings/PieceRow.svelte';
 	import TrackerGrid from '#lib/components/listings/TrackerGrid.svelte';
 	import { messages as m } from '#lib/text/messages.ts';
 	import type { PageProps } from './$types';
@@ -19,9 +19,9 @@
 
 <div class="front">
 	<section class="stories" aria-labelledby="stories-heading">
-		<h2 id="stories-heading" class="visually-hidden">{m.nav.stories}</h2>
-		{#each data.stories as story, index (story.slug)}
-			<StoryRow {story} lead={index === 0} level={3} />
+		<h2 id="stories-heading" class="visually-hidden">{m.listings.storiesAndIdeas}</h2>
+		{#each data.rows as piece, index (piece.address)}
+			<PieceRow {piece} lead={index === 0} level={3} />
 		{/each}
 	</section>
 

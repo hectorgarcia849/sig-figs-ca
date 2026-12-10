@@ -3,13 +3,18 @@
  * stories, claims and trackers the home page leads to.
  */
 import { expect, test } from '@playwright/test';
-import { recordErrors } from './helpers.ts';
+import { ideaAddresses, recordErrors } from './helpers.ts';
 
-const SECTIONS = ['Stories', 'Claims', 'Trackers', 'About'];
+// Ideas joins the sections once the first idea is written.
+const SECTIONS = [
+	'Stories',
+	...(ideaAddresses().length > 0 ? ['Ideas'] : []),
+	'Claims',
+	'Trackers',
+	'About'
+];
 
-test('the navigation lists the sections, leaving out Ideas until there are some', async ({
-	page
-}) => {
+test('the navigation lists the sections, with Ideas once there are some', async ({ page }) => {
 	await page.goto('/');
 	const nav = page.getByRole('navigation', { name: 'Main navigation' });
 	await expect(nav.getByRole('link')).toHaveText(SECTIONS);

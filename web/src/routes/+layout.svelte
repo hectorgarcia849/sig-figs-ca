@@ -20,16 +20,18 @@
 	const builtOn = $derived(formatDate(data.build.builtAt));
 
 	// Each section opens its listing page, and is marked as the current one on
-	// that page and on every page within it. "Ideas" joins them with the
-	// ideas pages, built when the first idea is written.
+	// that page and on every page within it. "Ideas" joins them once the first
+	// idea is written.
 	const within = (address: string) => (pathname: string) =>
 		pathname === address || pathname.startsWith(`${address}/`);
-	const sections = [
+	const ideas = { label: m.nav.ideas, href: resolve('/ideas'), current: within('/ideas') };
+	const sections = $derived([
 		{ label: m.nav.stories, href: resolve('/stories'), current: within('/stories') },
+		...(data.hasIdeas ? [ideas] : []),
 		{ label: m.nav.claims, href: resolve('/claims'), current: within('/claims') },
 		{ label: m.nav.trackers, href: resolve('/trackers'), current: isTrackerPage },
 		{ label: m.nav.about, href: resolve('/about'), current: within('/about') }
-	];
+	]);
 	const onHome = $derived(page.url.pathname === '/');
 </script>
 

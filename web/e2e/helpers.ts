@@ -13,6 +13,11 @@ export function sitemapAddresses(): string[] {
 	return [...sitemap.matchAll(/<loc>([^<]+)<\/loc>/g)].map((match) => new URL(match[1]).pathname);
 }
 
+/** The ideas the site was built with, as addresses like /ideas/<slug>, from its sitemap. */
+export function ideaAddresses(): string[] {
+	return sitemapAddresses().filter((address) => address.startsWith('/ideas/'));
+}
+
 /** Starts recording the page's console errors and uncaught errors (including blocked scripts). */
 export function recordErrors(page: Page): string[] {
 	const errors: string[] = [];

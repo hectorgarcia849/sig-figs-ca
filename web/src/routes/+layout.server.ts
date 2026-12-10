@@ -6,6 +6,7 @@
 // published address (e.g. https://public-spend-tracker.web.app), not the build
 // machine's.
 import { readFunctions, readJurisdictions, readMeta } from '#lib/server/data.ts';
+import { piecesOf } from '#lib/server/pieces.ts';
 import { fiscalYears } from '#lib/server/series.ts';
 import type { LayoutServerLoad } from './$types';
 
@@ -23,6 +24,8 @@ export const load: LayoutServerLoad = ({ url }) => {
 		years: fiscalYears(meta.first_fiscal_year, meta.latest_fiscal_year),
 		sources: meta.sources,
 		jurisdictions: readJurisdictions(),
-		functions: readFunctions()
+		functions: readFunctions(),
+		// The navigation lists Ideas once the first idea is written.
+		hasIdeas: piecesOf('ideas').length > 0
 	};
 };

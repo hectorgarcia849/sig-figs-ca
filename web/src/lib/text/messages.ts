@@ -40,6 +40,10 @@ export const messages = {
 	listings: {
 		storiesIntro:
 			'Data stories: investigations built on official figures. Each keeps the figures it was written with, and says when they were taken.',
+		ideasIntro: 'Essays on economic ideas and how they bear on Canada, in words and photographs.',
+		noIdeas: 'No ideas yet.',
+		// The home page's main column, named for screen readers.
+		storiesAndIdeas: 'Stories and ideas',
 		claimsIntro:
 			'Claims going around online, checked against the data. Each claim is paraphrased: it is about what was said, not who said it.',
 		claimsNote: 'Claims going around online, checked against the data',
@@ -375,6 +379,7 @@ export const messages = {
 		other: 'Other',
 		chartKey: 'Key',
 		sources: 'Sources',
+		photoCredit: (credit: string, licence: string) => `${credit} · ${licence}`,
 		sourcePrefix: 'Source:',
 		verdict: 'Verdict',
 		seen: (where: string) => `Seen: ${where}.`,

@@ -122,7 +122,7 @@ src/
       csv.ts               writing and downloading CSV files
       draw.ts, trend.ts, ranking.ts   drawing trend and ranking charts (Observable Plot)
       stacked.ts           stacked area charts, and the small pictures of them on listing pages
-    pieces/                the parts stories and claims are written with: Scrolly, Step,
+    pieces/                the parts stories, ideas and claims are written with: Scrolly, Step,
                            StackedArea, Photo; the checks every piece must pass; verdicts
     trackers.ts            the list of trackers (the live pages), and which preview each tile shows
     text/
@@ -136,17 +136,18 @@ src/
       previews.ts          the small charts and map on the tracker tiles
       compare.ts           Compare's data files: total spending, and one per function
     components/            KeyFigures; SpendingOverview (key figures and charts for one government)
-      listings/            story rows, claim entries, tracker tiles and the typed title
+      listings/            story and idea rows, claim entries, tracker tiles and the typed title
       charts/              ChartFigure, Chart, DataTable
       controls/            the switches: measure, year, any choice of a few; on Compare, the
                            government checkboxes and the "spending on" list
     state/choices.svelte.ts   switch settings kept while browsing from page to page
     content/               long text (methodology, privacy)
-  content/                 stories, ideas and claims: one folder each, with index.md and data/
+  content/                 stories, ideas and claims: one folder each, with index.md, data/ and images/
   routes/
     +layout.svelte         the frame around every page: header, navigation, footer
-    +page.svelte           /  the home page: stories, claims and trackers
-    stories/, claims/      listing pages, and one page per story or claim
+    +page.svelte           /  the home page: stories and ideas, claims and trackers
+    stories/, ideas/, claims/   listing pages, and one page per story, idea or claim
+                           (Ideas joins the navigation and sitemap with the first idea)
     trackers/              the list of trackers
     where-the-money-goes/  all governments in Canada combined
     governments/[code]/    one page per government

@@ -4,26 +4,31 @@
 	//
 	// In the Markdown's script: import harbour from './images/harbour.jpg';
 	// then: <Photo src={harbour} alt="..." credit="..." licence="CC BY 4.0" caption="..." />
+	import { messages } from '#lib/text/messages.ts';
+
 	let {
 		src,
 		alt,
 		credit,
 		licence,
-		caption = ''
+		caption = '',
+		loading = 'lazy'
 	}: {
 		src: string; // the image, imported from the piece's images/ folder
 		alt: string;
 		credit: string;
 		licence: string;
 		caption?: string;
+		// 'eager' for a photograph at the top of a page, shown at once.
+		loading?: 'lazy' | 'eager';
 	} = $props();
 </script>
 
 <figure>
-	<img {src} {alt} loading="lazy" />
+	<img {src} {alt} {loading} />
 	<figcaption>
 		{#if caption}<span>{caption}</span>{/if}
-		<span class="credit">{credit} · {licence}</span>
+		<span class="credit">{messages.pieces.photoCredit(credit, licence)}</span>
 	</figcaption>
 </figure>
 

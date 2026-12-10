@@ -1,6 +1,6 @@
 <script lang="ts">
 	// Every story, newest first, each as a row with its picture.
-	import StoryRow from '#lib/components/listings/StoryRow.svelte';
+	import PieceRow from '#lib/components/listings/PieceRow.svelte';
 	import { messages as m } from '#lib/text/messages.ts';
 	import type { PageProps } from './$types';
 
@@ -16,5 +16,5 @@
 <p class="listing-intro">{m.listings.storiesIntro}</p>
 
 {#each data.stories as story (story.slug)}
-	<StoryRow {story} />
+	<PieceRow piece={story} />
 {/each}

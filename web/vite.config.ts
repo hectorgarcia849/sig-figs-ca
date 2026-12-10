@@ -11,9 +11,10 @@ import { mdsvex } from 'mdsvex';
 const LOCAL_SITE_URL = 'http://localhost:4173';
 const SITE_URL = (process.env.SITE_URL ?? LOCAL_SITE_URL).replace(/\/$/, '');
 
-// One month's announcements. A build without news has no months, so there are
-// no monthly files to build: the only route allowed to go unbuilt.
-const ANNOUNCEMENT_MONTH_ROUTE = '/data/announcements/[month].json';
+// The only routes allowed to go unbuilt, because a build can have none of them:
+// one month's announcements (a build without news has no months), and one
+// idea's page (before the first idea is written).
+const ROUTES_THAT_MAY_BE_EMPTY = ['/data/announcements/[month].json', '/ideas/[slug]'];
 
 export default defineConfig({
 	plugins: [
@@ -36,7 +37,9 @@ export default defineConfig({
 			},
 			prerender: {
 				handleUnseenRoutes: ({ routes, message }) => {
-					if (routes.some((route) => route !== ANNOUNCEMENT_MONTH_ROUTE)) throw new Error(message);
+					if (routes.some((route) => !ROUTES_THAT_MAY_BE_EMPTY.includes(route))) {
+						throw new Error(message);
+					}
 				}
 			},
 			// Content security policy, added to every page as a <meta> tag. Only the

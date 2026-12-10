@@ -1,4 +1,5 @@
 <script lang="ts">
+
 	// One story as a row: its label, headline and summary on the left, its
 	// picture on the right (beneath, on narrow screens). The whole row opens
 	// the story, though only the headline is the link, so screen readers hear
