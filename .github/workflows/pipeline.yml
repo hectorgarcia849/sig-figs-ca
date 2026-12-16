@@ -21,15 +21,19 @@ on:
   schedule:
     - cron: "0 15 * * 1-5"
   # New code on main: preview the site, then wait for approval.
+  # Any change except the ones that cannot change the site. Later lines win, so
+  # the stories, ideas and claims (Markdown in web/src/content) still count.
   push:
     branches: [main]
-    paths-ignore:
-      - "docs/**"
-      - "**/*.md"
-      - "infra/*.tf"
-      - "infra/*.example"
-      - "LICENSE"
-      - ".github/workflows/ci.yml"
+    paths:
+      - "**"
+      - "!docs/**"
+      - "!**/*.md"
+      - "web/src/content/**"
+      - "!infra/*.tf"
+      - "!infra/*.example"
+      - "!LICENSE"
+      - "!.github/workflows/ci.yml"
   # The "Run workflow" button: check for new data now.
   workflow_dispatch:
     inputs:

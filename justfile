@@ -48,7 +48,8 @@ status:
 diff *build:
     uv run pst diff {{build}}
 
-# Download what is new in every research source: StatCan trade files (CIMT) and trade documents,
+# Download what is new in every research source: StatCan trade files (CIMT) and tables
+# (12-10-0011, 36-10-0007) and trade documents,
 # and store USITC tariff database files unzipped into data/research/manual/ (see README)
 research-extract:
     uv run pst research-extract

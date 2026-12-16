@@ -457,14 +457,18 @@ data from any source. Nothing ties them to the pipeline.
    `web/src/lib/pieces/`: `<Scrolly>` and `<Step>` (the chart stays in view and
    changes with the step being read; every step still reads without
    JavaScript), `<StackedArea>`, `<Photo>` and the verdict list. Pages at
-   `/stories/<slug>` and `/claims/<slug>`; the ideas page comes with the first
-   idea.
+   `/stories/<slug>`, `/ideas/<slug>` and `/claims/<slug>`.
 5. **First pieces** (built 2026-12-02): the "Seventeen years of public
    spending, per person" story, with its figures frozen in its `data/` folder,
    and three claims from the mockup, which use real figures. The claims are
    examples written to test the site, not posts actually seen: their "seen"
    line says so, and they are replaced or removed before the site goes public.
-   An idea follows once photographs are ready.
+   The ideas pages (built 2026-12-02) are ready before the first idea: an
+   idea's row on the home page and `/ideas` shows its header photograph,
+   cropped to 3:2 with its credit, and its page opens with that photograph.
+   Ideas share the home page's main column with stories, newest first, five
+   in all. "Ideas" joins the nav, and its pages the sitemap, once
+   `web/src/content/ideas/` holds an idea.
 6. **Trackers restyled** (built 2026-12-02): every tracker page opens with a
    trail ("Trackers › Governments") and how fresh its figures are (the
    Statistics Canada build date, where its figures come from that data).

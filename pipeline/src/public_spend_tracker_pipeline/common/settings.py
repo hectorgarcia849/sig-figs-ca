@@ -745,6 +745,50 @@ PRODUCT_GROUPS: dict[str, tuple[str, ...]] = {
 }
 
 
+# --- Research data: Statistics Canada tables ----------------------------------
+#
+# Statistics Canada data tables for the owner's research (see "Research data"
+# above), downloaded the same way as the site's tables (extract/statcan.py)
+# but into data/research/raw/. Each download is the whole table, so it always
+# goes back as far as Statistics Canada publishes it.
+
+# The name "pst research-extract --only" knows them by.
+STATCAN_RESEARCH_SOURCE = "statcan_tables"
+
+RESEARCH_STATCAN_TABLES: tuple[StatCanTable, ...] = (
+    StatCanTable(
+        product_id="12100011",
+        name="trade_by_partner_monthly",
+        purpose="Canada's merchandise trade with its principal partners, monthly, from 1997",
+        languages=(ENGLISH,),
+        dimensions=(
+            ("Trade", "trade"),
+            ("Basis", "basis"),
+            ("Seasonal adjustment", "seasonal_adjustment"),
+            ("Principal trading partners", "partner"),
+        ),
+    ),
+    StatCanTable(
+        product_id="36100007",
+        name="services_trade_by_country_annual",
+        purpose="Canada's trade in services by category and country, yearly, from 1990",
+        languages=(ENGLISH,),
+        dimensions=(
+            ("Services by category and by trade", "category"),
+            ("Countries or regions", "country"),
+        ),
+    ),
+)
+
+
+def statcan_table(name: str) -> StatCanTable:
+    """The site's or research's Statistics Canada table with this name."""
+    for table in (*STATCAN_TABLES, *RESEARCH_STATCAN_TABLES):
+        if table.name == name:
+            return table
+    raise KeyError(f"No Statistics Canada table is named {name!r} in settings")
+
+
 # --- Research data: trade documents -------------------------------------------
 #
 # The official documents behind US tariffs on Canadian goods and Canada's
@@ -1022,6 +1066,6 @@ def usitc_tariff_database_file(year: int) -> PublishedFile:
 
 # The research sources "pst research-extract --only" can pick from.
 RESEARCH_SOURCES: tuple[str, ...] = (
-    CIMT_SOURCE, FEDERAL_REGISTER_SOURCE, CANADA_GAZETTE_SOURCE, USITC_HTS_SOURCE, CBP_SOURCE,
-    USITC_TARIFF_DATABASE_SOURCE,
+    CIMT_SOURCE, STATCAN_RESEARCH_SOURCE, FEDERAL_REGISTER_SOURCE, CANADA_GAZETTE_SOURCE,
+    USITC_HTS_SOURCE, CBP_SOURCE, USITC_TARIFF_DATABASE_SOURCE,
 )  # fmt: skip

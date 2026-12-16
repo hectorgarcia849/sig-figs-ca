@@ -13,7 +13,8 @@ access to Google Cloud, so it is safe for changes proposed by anyone.
 ## `pipeline.yml`: Data and releases
 
 Runs on weekdays at 15:00 UTC, on every push to `main` (except changes to
-docs alone), and from the **Run workflow** button.
+docs alone; Markdown in `web/src/content`, the stories, ideas and claims,
+still counts), and from the **Run workflow** button.
 
 Monday's scheduled run also downloads the week's news (`pst update --news`),
 so new articles arrive in that day's review. Any run can do the same with the

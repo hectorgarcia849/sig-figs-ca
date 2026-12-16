@@ -5,7 +5,7 @@ rule (which release to use, how to read a year, how to write a value in full)
 is written once and reads the same everywhere.
 """
 
-from public_spend_tracker_pipeline.common.settings import STATCAN_TABLES
+from public_spend_tracker_pipeline.common.settings import statcan_table
 from public_spend_tracker_pipeline.transform.base import sql_text
 
 # What each of Statistics Canada's "scalar factors" means: the published value
@@ -66,8 +66,9 @@ def fiscal_year(alias: str) -> str:
 
 
 def source_id(dataset: str) -> str:
-    """Our ID for the Statistics Canada table behind a staged dataset, e.g. "statcan-10100005"."""
-    for table in STATCAN_TABLES:
-        if table.name == dataset:
-            return f"statcan-{table.product_id}"
-    raise KeyError(f"No Statistics Canada table is named {dataset!r} in settings.STATCAN_TABLES")
+    """Our ID for the Statistics Canada table behind a staged dataset, e.g. "statcan-10100005".
+
+    The table may be the site's (settings.STATCAN_TABLES) or the research
+    build's (settings.RESEARCH_STATCAN_TABLES).
+    """
+    return f"statcan-{statcan_table(dataset).product_id}"

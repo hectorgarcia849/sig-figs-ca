@@ -15,8 +15,9 @@
                   safe to stop and run again)
     pst library   make the private news library on this laptop (never synced)
     pst research-extract  download the research sources: Statistics Canada's yearly trade
-                  files (CIMT) and the trade documents (Federal Register, Canada Gazette,
-                  US tariff schedule, CBP energy lists); safe to stop and run again
+                  files (CIMT), its trade-by-partner and services-trade tables, and the
+                  trade documents (Federal Register, Canada Gazette, US tariff schedule,
+                  CBP energy lists); safe to stop and run again
     pst research-build    build the research database (research.duckdb) from them
     pst search    find news articles in the library by their words
 
@@ -34,8 +35,9 @@ export takes --build (which build; the approved one by default) and --out
 (where to write; web/data/ by default).
 diff takes an optional build ID (the newest complete build by default) and
 --against (the build to compare with; the approved one by default).
-research-extract takes --only with one or more sources (statcan_cimt, federal_register,
-canada_gazette, usitc_hts, cbp_csms, usitc_tariff_database); every source by default, and
+research-extract takes --only with one or more sources (statcan_cimt, statcan_tables,
+federal_register, canada_gazette, usitc_hts, cbp_csms, usitc_tariff_database); every source
+by default, and
 --accessed (the day hand-downloaded files were downloaded, for the USITC tariff database).
 lineage takes an optional build ID (the newest complete build by default),
 --out (where to save the page; the build's folder by default) and --research
@@ -185,7 +187,7 @@ def lineage(
 def research_extract(
     data_root: Path, only: list[str] | None = None, accessed: str | None = None
 ) -> int:
-    """Download the research sources: StatCan trade files and the trade documents."""
+    """Download the research sources: StatCan trade files and tables, and the trade documents."""
     day = datetime.strptime(accessed, "%Y-%m-%d").date() if accessed else None
     return run_research_extract(data_root, only=only, accessed=day)
 

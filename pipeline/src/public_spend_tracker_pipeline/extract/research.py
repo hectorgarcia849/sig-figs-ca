@@ -8,6 +8,9 @@ Run it from the repository root with:
 The sources (settings.RESEARCH_SOURCES):
 
     statcan_cimt      Statistics Canada's yearly trade files (extract/cimt.py)
+    statcan_tables    Statistics Canada data tables, whole: trade by partner
+                      (12-10-0011) and services trade by country (36-10-0007)
+                      (extract/statcan.py, settings.RESEARCH_STATCAN_TABLES)
     federal_register  US trade agencies' and presidential documents (extract/federal_register.py)
     canada_gazette    every Canada Gazette issue, Parts I and II (extract/canada_gazette.py)
     usitc_hts         Chapter 99 of every US tariff schedule release (extract/usitc_hts.py)
@@ -44,10 +47,12 @@ from public_spend_tracker_pipeline.common.settings import (
     DATA_ROOT,
     FEDERAL_REGISTER_SOURCE,
     RESEARCH_SOURCES,
+    RESEARCH_STATCAN_TABLES,
+    STATCAN_RESEARCH_SOURCE,
     USITC_HTS_SOURCE,
     USITC_TARIFF_DATABASE_SOURCE,
 )
-from public_spend_tracker_pipeline.extract import cimt, published
+from public_spend_tracker_pipeline.extract import cimt, published, statcan
 from public_spend_tracker_pipeline.extract.canada_gazette import extract_canada_gazette
 from public_spend_tracker_pipeline.extract.federal_register import extract_federal_register
 from public_spend_tracker_pipeline.extract.files import ExtractError, ExtractResult
@@ -69,6 +74,8 @@ def _run_source(
     """Download one research source. Results for every file, batch or release it touched."""
     if source == CIMT_SOURCE:
         return cimt.extract_all(client, root=root)
+    if source == STATCAN_RESEARCH_SOURCE:
+        return statcan.extract_all(client, RESEARCH_STATCAN_TABLES, data_root=root)
     if source == FEDERAL_REGISTER_SOURCE:
         result = extract_federal_register(client, root, run_id=run_id)
     elif source == CANADA_GAZETTE_SOURCE:

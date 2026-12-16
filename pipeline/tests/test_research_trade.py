@@ -26,6 +26,7 @@ from public_spend_tracker_pipeline.common.paths import (
 from public_spend_tracker_pipeline.common.settings import CBP_ENERGY_LISTS, HTS_TEXT_CACHE
 from public_spend_tracker_pipeline.extract import published
 from public_spend_tracker_pipeline.extract.document_batches import DOCUMENTS_FILE_NAME
+from public_spend_tracker_pipeline.release.lineage import read_lineage
 from public_spend_tracker_pipeline.transform.hts_lists import read_lists
 from public_spend_tracker_pipeline.transform.model_trade_documents import (
     contents_instruments,
@@ -334,6 +335,21 @@ def test_trade_build_makes_every_dataset(tmp_path):
         "SELECT schedule, tariff_item FROM gazette_schedule_items ORDER BY schedule_index, position"
     ).fetchall()
     assert items == [("1", "0105.11.22"), ("1", "0105.94.92"), ("2", "9804.30.00")]
+    db.close()
+
+    # The lineage page finds every model's code, and links the batches each one reads itself.
+    lineage = read_lineage("20261129-120000", root, research=True)
+    assert not any("no longer in the code" in note for note in lineage.notes)
+    for node in lineage.nodes.values():
+        assert "This dataset is not in the current code." not in node.warnings
+    assert {
+        ("raw--documents", "model--federal_register_documents"),
+        ("raw--issues", "model--gazette_instruments"),
+        ("raw--issues", "model--gazette_schedule_items"),
+    } <= lineage.dashed
+    assert lineage.nodes["model--gazette_instruments"].warnings == [
+        "Declares no inputs: it reads the issues downloads itself (dashed lines)."
+    ]
 
 
 def test_an_impossible_registration_date_is_left_empty():

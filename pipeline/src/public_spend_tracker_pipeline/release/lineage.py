@@ -49,7 +49,7 @@ from dataclasses import dataclass, field
 from datetime import date
 from pathlib import Path
 
-from public_spend_tracker_pipeline.build.research import research_model_transformers
+from public_spend_tracker_pipeline.build.research import every_research_model_transformer
 from public_spend_tracker_pipeline.build.run import model_transformers
 from public_spend_tracker_pipeline.common.paths import (
     BUILD_MANIFEST_FILE_NAME,
@@ -65,14 +65,19 @@ from public_spend_tracker_pipeline.common.paths import (
     serving_build_folder,
 )
 from public_spend_tracker_pipeline.common.settings import (
+    CANADA_GAZETTE_ISSUES,
     DATA_ROOT,
     ELECTIONS_FILES,
+    FEDERAL_REGISTER_DOCUMENTS,
     LAND_OUTLINE_FILE,
     NEWS_SOURCES,
     PUBLISHED_FILES,
     REPOSITORY_ROOT,
+    RESEARCH_STATCAN_TABLES,
     STATCAN_TABLES,
+    USITC_TARIFF_DATABASE_FIRST_YEAR,
     cimt_files,
+    usitc_tariff_database_file,
 )
 from public_spend_tracker_pipeline.extract import statcan
 from public_spend_tracker_pipeline.extract.news import NEWS_TABLE
@@ -89,9 +94,15 @@ from public_spend_tracker_pipeline.release.export import (
     RIDING_FILES,
 )
 from public_spend_tracker_pipeline.transform.base import Transformer
+from public_spend_tracker_pipeline.transform.model_trade_documents import (
+    FederalRegisterDocuments,
+    GazetteInstruments,
+    GazetteScheduleItems,
+)
 from public_spend_tracker_pipeline.transform.staged_cimt import StagedCimtNames, StagedCimtTrade
 from public_spend_tracker_pipeline.transform.staged_elections import staged_elections_transformer
 from public_spend_tracker_pipeline.transform.staged_statcan import StagedStatCanTable
+from public_spend_tracker_pipeline.transform.tariff_database import TariffDatabaseCitations
 
 # The page's file name, in the build's folder.
 LINEAGE_FILE_NAME = "lineage.html"
@@ -102,10 +113,19 @@ SERVING = "serving"
 EXPORT = "export"
 
 # Downloads read directly by a step that is not a staged dataset: the
-# dataset (or the site export) that reads them. Shown as dashed lines.
-READS_DOWNLOADS: dict[str, str] = {
-    **{source.name: "news_items" for source in NEWS_SOURCES},
-    LAND_OUTLINE_FILE.name: EXPORT,
+# datasets (or the site export) that read them. Shown as dashed lines.
+# Research downloads are named as the build manifest names them: the Federal
+# Register and Canada Gazette by their table ("documents", "issues").
+READS_DOWNLOADS: dict[str, tuple[str, ...]] = {
+    **{source.name: ("news_items",) for source in NEWS_SOURCES},
+    LAND_OUTLINE_FILE.name: (EXPORT,),
+    FEDERAL_REGISTER_DOCUMENTS.table: (FederalRegisterDocuments.name,),
+    CANADA_GAZETTE_ISSUES.table: (GazetteInstruments.name, GazetteScheduleItems.name),
+    # Only each file's download manifest is read: when it was downloaded, and its fingerprint.
+    **{
+        usitc_tariff_database_file(year).name: (TariffDatabaseCitations.name,)
+        for year in range(USITC_TARIFF_DATABASE_FIRST_YEAR, date.today().year + 1)
+    },
 }
 
 # Box sizes and gaps on the graph, in pixels.
@@ -223,7 +243,7 @@ def read_lineage(
         else:
             node.warnings.append("The build lists no download for this dataset.")
 
-    in_code = research_model_transformers() if research else model_transformers({}, {}, {})
+    in_code = every_research_model_transformer() if research else model_transformers({}, {}, {})
     current_transformers = {t.name: t for t in in_code}
     for dataset in model:
         node = _model_node(dataset, current_transformers.get(dataset["name"]), code)
@@ -232,12 +252,13 @@ def read_lineage(
             stage = STAGED if input_name in staged_by_name else MODEL
             edges.append((_node_id(stage, input_name), node.id))
 
-    for source_name, reader in READS_DOWNLOADS.items():
+    for source_name, readers in READS_DOWNLOADS.items():
         raw_id = _node_id(RAW, source_name)
-        reader_id = EXPORT if reader == EXPORT else _node_id(MODEL, reader)
-        if raw_id in nodes and (reader == EXPORT or reader_id in nodes):
-            edges.append((raw_id, reader_id))
-            dashed.add((raw_id, reader_id))
+        for reader in readers:
+            reader_id = EXPORT if reader == EXPORT else _node_id(MODEL, reader)
+            if raw_id in nodes and (reader == EXPORT or reader_id in nodes):
+                edges.append((raw_id, reader_id))
+                dashed.add((raw_id, reader_id))
 
     serving = _serving_node(manifest, code)
     nodes[serving.id] = serving
@@ -319,7 +340,7 @@ def _raw_node(source: dict, staged_releases: list[dict], data_root: Path) -> Nod
 
 def _find_source(name: str) -> tuple[str, object] | None:
     """Which kind of source a download is, and its entry in settings."""
-    for table in STATCAN_TABLES:
+    for table in (*STATCAN_TABLES, *RESEARCH_STATCAN_TABLES):
         if table.name == name:
             return statcan.SOURCE_NAME, table
     for source_file in PUBLISHED_FILES:
@@ -406,7 +427,7 @@ def _staged_class(name: str, data_root: Path, source: str) -> type[Transformer] 
     """The class that stages a source, found the way the build finds it."""
     if any(source_file.name == source for source_file in cimt_files()):
         return StagedCimtTrade if source == name else StagedCimtNames
-    if any(table.name == name for table in STATCAN_TABLES):
+    if any(table.name == name for table in (*STATCAN_TABLES, *RESEARCH_STATCAN_TABLES)):
         return StagedStatCanTable
     for source_file in ELECTIONS_FILES:
         if source_file.name == name:
@@ -435,11 +456,11 @@ def _model_node(dataset: dict, transformer: Transformer | None, code: CodeReader
     node.facts.append(("SHA-256", _short_hash(dataset["sha256"])))
     node.checks = list(dataset["checks"])
     if not dataset["inputs"]:
-        reads = [source for source, reader in READS_DOWNLOADS.items() if reader == name]
+        reads = [source for source, readers in READS_DOWNLOADS.items() if name in readers]
         if reads:
+            named = ", ".join(reads) if len(reads) <= 3 else f"{reads[0]} to {reads[-1]}"
             node.warnings.append(
-                f"Declares no inputs: it reads the {', '.join(reads)} downloads itself "
-                "(dashed line)."
+                f"Declares no inputs: it reads the {named} downloads itself (dashed lines)."
             )
         else:
             node.warnings.append(

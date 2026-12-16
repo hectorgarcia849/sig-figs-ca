@@ -37,6 +37,14 @@ transform/staged_trade.py and transform/model_trade_documents.py):
                 (once every trade source is downloaded: they join the measure
                 registry, common/tariff_measures.py, to all of them)
 
+and, from the Statistics Canada tables downloaded whole, when they have been
+downloaded (see settings.RESEARCH_STATCAN_TABLES, transform/staged_statcan.py
+and transform/model_statcan_trade.py):
+
+    staged  trade_by_partner_monthly          12-10-0011, each release
+            services_trade_by_country_annual  36-10-0007, each release
+    model   partner_trade_monthly, services_trade_annual
+
 and, from the USITC tariff database files downloaded by hand (see
 transform/tariff_database.py):
 
@@ -75,19 +83,25 @@ from public_spend_tracker_pipeline.common.settings import (
     CIMT_FLOWS,
     DATA_ROOT,
     FEDERAL_REGISTER_DOCUMENTS,
+    RESEARCH_STATCAN_TABLES,
     USITC_HTS_CHAPTER_99,
     USITC_TARIFF_DATABASE_FIRST_YEAR,
     DocumentSource,
     PublishedFile,
+    StatCanTable,
     cimt_files,
     cimt_flow_of,
     usitc_tariff_database_file,
 )
+from public_spend_tracker_pipeline.extract import statcan
 from public_spend_tracker_pipeline.transform.base import Transformer
 from public_spend_tracker_pipeline.transform.model_cimt import (
     CodeContinuity,
     CodesMonthly,
     TradeMonthly,
+)
+from public_spend_tracker_pipeline.transform.model_statcan_trade import (
+    statcan_trade_model_transformers,
 )
 from public_spend_tracker_pipeline.transform.model_tariffs import (
     TariffMeasureDocuments,
@@ -100,6 +114,7 @@ from public_spend_tracker_pipeline.transform.model_trade_documents import (
     GazetteScheduleItems,
 )
 from public_spend_tracker_pipeline.transform.staged_cimt import StagedCimtNames, StagedCimtTrade
+from public_spend_tracker_pipeline.transform.staged_statcan import StagedStatCanTable
 from public_spend_tracker_pipeline.transform.staged_trade import (
     CbpEnergyCodes,
     HtsListCodes,
@@ -158,7 +173,7 @@ def research_staged_transformers(releases: CimtReleases) -> list[Transformer]:
 
 
 def research_model_transformers(releases: CimtReleases | None = None) -> list[Transformer]:
-    """The model transformers, reading the year files that were downloaded (all, if not given)."""
+    """The CIMT model transformers, reading the year files downloaded (all, if not given)."""
     files = list(releases) if releases is not None else list(cimt_files())
     model: list[Transformer] = []
     for flow in CIMT_FLOWS:
@@ -166,6 +181,58 @@ def research_model_transformers(releases: CimtReleases | None = None) -> list[Tr
         model += [TradeMonthly(flow, year_files), CodesMonthly(flow)]
     model.append(CodeContinuity(CIMT_FLOWS))
     return model
+
+
+def every_research_model_transformer() -> list[Transformer]:
+    """Every research model transformer, whatever has been downloaded.
+
+    The lineage page uses this to find each research model's code and columns.
+    """
+    return [
+        *research_model_transformers(),
+        *statcan_trade_model_transformers(),
+        HtsListCodes(),
+        CbpEnergyCodes(),
+        FederalRegisterDocuments(),
+        GazetteInstruments(),
+        GazetteScheduleItems(),
+        TariffMeasures(),
+        TariffMeasureDocuments(),
+        TariffProductSpells(),
+        TariffBaseRates(),
+        TariffDatabaseCitations(),
+    ]
+
+
+StatCanReleases = dict[StatCanTable, list[Path]]
+
+
+def find_statcan_releases(root: Path) -> StatCanReleases:
+    """Every complete download of each research Statistics Canada table, oldest first.
+
+    Tables not downloaded yet are left out (the build goes ahead without them).
+    """
+    found: StatCanReleases = {}
+    for table in RESEARCH_STATCAN_TABLES:
+        dates = complete_releases(raw_table_folder(statcan.SOURCE_NAME, table.product_id, root))
+        if dates:
+            found[table] = [
+                raw_release_folder(statcan.SOURCE_NAME, table.product_id, day, root)
+                for day in dates
+            ]
+    return found
+
+
+def statcan_transformers(
+    releases: StatCanReleases,
+) -> tuple[list[Transformer], list[Transformer]]:
+    """The staged datasets (one per table and release) and the model datasets they feed."""
+    staged: list[Transformer] = [
+        StagedStatCanTable(table, folder)
+        for table, folders in releases.items()
+        for folder in folders
+    ]
+    return staged, statcan_trade_model_transformers({table.name for table in releases})
 
 
 TradeReleases = dict[PublishedFile, list[Path]]
@@ -283,15 +350,20 @@ def build_research(data_root: Path = DATA_ROOT) -> int:
         trade_batches = find_trade_batches(root)
         tariff_database = find_tariff_database_releases(root)
         database_staged, database_model = tariff_database_transformers(tariff_database)
+        statcan_releases = find_statcan_releases(root)
+        statcan_staged, statcan_model = statcan_transformers(statcan_releases)
         run_build(
             research_staged_transformers(releases)
+            + statcan_staged
             + trade_staged_transformers(trade_releases, root)
             + database_staged,
             research_model_transformers(releases)
+            + statcan_model
             + trade_model_transformers(trade_releases, trade_batches)
             + database_model,
             [
                 *latest_releases(releases),
+                *latest_releases(statcan_releases),
                 *latest_releases(trade_releases),
                 *latest_releases(trade_batches),
                 *[
