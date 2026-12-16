@@ -1,6 +1,6 @@
-"""Canada's trade with each partner, from two Statistics Canada tables, for the owner's research.
+"""Canada's trade with each partner, from three Statistics Canada tables, for the owner's research.
 
-Two datasets, each from the newest release of one staged table (the tables
+Three datasets, each from the newest release of one staged table (the tables
 are listed in settings.RESEARCH_STATCAN_TABLES):
 
     partner_trade_monthly   from 12-10-0011 (trade_by_partner_monthly)
@@ -33,15 +33,42 @@ are listed in settings.RESEARCH_STATCAN_TABLES):
                               services
         flow                  import, export or balance
 
-    Statistics Canada's partner lists mix countries, regions and groups that
-    overlap (the "supplementary items", such as the EFTA or CARICOM countries,
-    are also counted in their regions), so add rows up with care. The
-    services balance is published as is: it does not always equal exports
-    minus imports, because some country figures are suppressed.
+    provincial_trade_monthly   from 12-10-0175 (trade_by_province_monthly)
+        Merchandise imports, domestic exports and re-exports by province or
+        territory, product section and principal trading partner, every month
+        from January 1997, on a customs basis, not seasonally adjusted.
 
-Both also have:
+        month                 first day of the month
+        province              our code: "ca" for Canada, "on", "qc"... as in
+                              settings.JURISDICTIONS, and "nt_nu" for the
+                              Northwest Territories including Nunavut, which
+                              Statistics Canada reports as one area until
+                              March 1999 ("nt" and "nu" start in April 1999)
+        flow                  import, domestic_export or re_export
+        product               Statistics Canada's name for the product
+                              section (NAPCS 2022): "Total of all
+                              merchandise", "Energy products"...
+        product_code          its code: "C11" to "C23"; empty for the total
+        partner               Statistics Canada's name: "All countries",
+                              "United States"... and "Other countries" for
+                              every country not named
 
-    value            in dollars (Statistics Canada publishes millions)
+    Imports are counted in the province where the goods cleared customs,
+    which is not always where they were used. Re-exports are published for
+    Canada only. The provinces and territories add up to Canada, the product
+    sections to the total, and the named partners plus "Other countries" to
+    "All countries", each within rounding: the build checks all three.
+
+    Statistics Canada's partner lists in the other two tables mix countries,
+    regions and groups that overlap (the "supplementary items", such as the
+    EFTA or CARICOM countries, are also counted in their regions), so add rows
+    up with care. The services balance is published as is: it does not always
+    equal exports minus imports, because some country figures are suppressed.
+
+All three also have:
+
+    value            in dollars (Statistics Canada publishes millions, or
+                     thousands for 12-10-0175)
     status           Statistics Canada's quality code, e.g. "x" suppressed to
                      protect confidentiality, ".." not available; empty if none.
                      A row with no value always has one.
@@ -54,6 +81,7 @@ from __future__ import annotations
 import duckdb
 
 from public_spend_tracker_pipeline.common.paths import MODEL
+from public_spend_tracker_pipeline.common.settings import JURISDICTIONS
 from public_spend_tracker_pipeline.transform.base import (
     WHOLE,
     CheckResult,
@@ -74,6 +102,7 @@ from public_spend_tracker_pipeline.transform.statcan_sql import (
 # The staged datasets read here (named in settings.RESEARCH_STATCAN_TABLES).
 TRADE_BY_PARTNER_DATASET = "trade_by_partner_monthly"
 SERVICES_TRADE_DATASET = "services_trade_by_country_annual"
+TRADE_BY_PROVINCE_DATASET = "trade_by_province_monthly"
 
 # Our names for Statistics Canada's labels. A label not listed here becomes
 # empty, which fails the missing-value checks: the build stops rather than guess.
@@ -85,6 +114,24 @@ SEASONAL_ADJUSTMENTS = {
     "Unadjusted": "unadjusted",
     "Seasonally adjusted": "seasonally_adjusted",
 }
+PROVINCIAL_FLOWS = {
+    "Import": IMPORT,
+    "Domestic export": "domestic_export",
+    "Re-export": "re_export",
+}
+
+# Our code for each place in 12-10-0175: the usual ones, plus the Northwest
+# Territories and Nunavut reported together until March 1999.
+NWT_INCLUDING_NUNAVUT_CODE = "nt_nu"
+PROVINCE_CODES = {
+    **{place.statcan_name: place.code for place in JURISDICTIONS},
+    "Northwest Territories including Nunavut": NWT_INCLUDING_NUNAVUT_CODE,
+}
+CANADA_CODE = "ca"
+
+# The rows of 12-10-0175 that the other rows add up to.
+ALL_MERCHANDISE = "Total of all merchandise"
+ALL_COUNTRIES = "All countries"
 
 # Statistics Canada's quality codes that come with no value.
 NO_VALUE_STATUSES = ("..", "...", "x", "F")
@@ -92,6 +139,10 @@ NO_VALUE_STATUSES = ("..", "...", "x", "F")
 # Each figure is published to the nearest $100,000 (one decimal, in millions),
 # so the balance and exports minus imports can differ by up to three roundings.
 MERCHANDISE_ROUNDING_DOLLARS = 150_000
+
+# 12-10-0175 publishes each figure to the nearest $1,000, so a sum of parts
+# can differ from its published total by up to half of that for each part.
+PROVINCIAL_ROUNDING_DOLLARS_PER_PART = 500
 
 # The services label puts the flow after the category: "Travel, exports".
 SERVICES_LABEL_PATTERN = r"^(.+), ([a-z]+)$"
@@ -197,9 +248,111 @@ class ServicesTradeAnnual(Transformer):
         ]
 
 
+class ProvincialTradeMonthly(Transformer):
+    """Merchandise trade by province, flow, product section and partner, by month.
+
+    Columns: month, province, flow, product, partner, value, product_code,
+    status, revision_status, release, source_id, vector.
+    """
+
+    name = "provincial_trade_monthly"
+    description = (
+        "Merchandise trade by province, product section and principal partner, monthly, from 1997"
+    )
+    stage = MODEL
+    inputs = (TRADE_BY_PROVINCE_DATASET,)
+    layout = Layout(
+        keys=("province", "flow", "product", "partner", "month"),
+        values={"value": WHOLE},
+        tracked=("product_code", *SHARED_TRACKED),
+        ignored=SHARED_IGNORED,
+    )
+
+    def transform(self, db: duckdb.DuckDBPyConnection) -> duckdb.DuckDBPyRelation:
+        return db.sql(f"""
+            SELECT
+                p.period_start AS month,
+                {_renamed("p.geo_en", PROVINCE_CODES)} AS province,
+                {_renamed("p.trade_en", PROVINCIAL_FLOWS)} AS flow,
+                p.product_en AS product,
+                p.partner_en AS partner,
+                p.product_code,
+                {_shared_columns("p", TRADE_BY_PROVINCE_DATASET)}
+            FROM {TRADE_BY_PROVINCE_DATASET} AS p
+            WHERE p.release = {latest_release(TRADE_BY_PROVINCE_DATASET)}
+            ORDER BY province, flow, product, partner, month
+        """)
+
+    def checks(self, db: duckdb.DuckDBPyConnection) -> list[CheckResult]:
+        """Unique, labelled, values present unless flagged, and the parts add up to totals."""
+        return [
+            no_duplicate_keys(db, self.name, self.layout.keys),
+            no_missing_values(db, self.name, self.layout.keys),
+            _values_missing_only_when_flagged(db, self.name),
+            self._parts_add_up(
+                db,
+                "the provinces and territories add up to Canada",
+                total=f"province = {sql_text(CANADA_CODE)}",
+                parts=f"province <> {sql_text(CANADA_CODE)}",
+                shared=("month", "flow", "product", "partner"),
+            ),
+            self._parts_add_up(
+                db,
+                "the product sections add up to all merchandise",
+                total=f"product = {sql_text(ALL_MERCHANDISE)}",
+                parts=f"product <> {sql_text(ALL_MERCHANDISE)}",
+                shared=("month", "province", "flow", "partner"),
+            ),
+            self._parts_add_up(
+                db,
+                "the partners add up to all countries",
+                total=f"partner = {sql_text(ALL_COUNTRIES)}",
+                parts=f"partner <> {sql_text(ALL_COUNTRIES)}",
+                shared=("month", "province", "flow", "product"),
+            ),
+        ]
+
+    def _parts_add_up(
+        self,
+        db: duckdb.DuckDBPyConnection,
+        what: str,
+        total: str,
+        parts: str,
+        shared: tuple[str, ...],
+    ) -> CheckResult:
+        """Each total equals the sum of its parts, within rounding.
+
+        total and parts are SQL conditions picking the total rows and the part
+        rows; shared are the columns a total and its parts have in common. A
+        total with no parts (re-exports have no provinces) is not checked, nor
+        is one where a value is missing, since a missing part cannot be added.
+        """
+        joined = ", ".join(shared)
+        return expect_no_rows(
+            db,
+            f"{self.name}: {what}, within rounding",
+            f"""WITH totals AS (
+                    SELECT {joined}, value AS total FROM {self.name} WHERE {total}
+                ),
+                parts AS (
+                    SELECT {joined}, sum(value) AS parts, count(*) AS part_count,
+                           count(value) AS parts_with_value
+                    FROM {self.name} WHERE {parts}
+                    GROUP BY {joined}
+                )
+                SELECT * FROM totals JOIN parts USING ({joined})
+                WHERE part_count = parts_with_value AND total IS NOT NULL
+                  AND abs(total - parts) > part_count * {PROVINCIAL_ROUNDING_DOLLARS_PER_PART}""",
+        )
+
+
 def statcan_trade_model_transformers(staged_names: set[str] | None = None) -> list[Transformer]:
-    """The model transformers whose staged table was downloaded (both, if not given)."""
-    model: list[Transformer] = [PartnerTradeMonthly(), ServicesTradeAnnual()]
+    """The model transformers whose staged table was downloaded (all, if not given)."""
+    model: list[Transformer] = [
+        PartnerTradeMonthly(),
+        ServicesTradeAnnual(),
+        ProvincialTradeMonthly(),
+    ]
     if staged_names is None:
         return model
     return [t for t in model if set(t.inputs) <= staged_names]
@@ -217,7 +370,7 @@ def _renamed(column: str, names: dict[str, str]) -> str:
 
 
 def _shared_columns(alias: str, dataset: str) -> str:
-    """SQL for the columns both datasets end with: value, status, ... vector."""
+    """SQL for the columns every dataset here ends with: value, status, ... vector."""
     return f"""CAST(round({full_value(alias)}) AS BIGINT) AS value,
                 NULLIF({alias}.status, '') AS status,
                 {revision_status(alias)} AS revision_status,

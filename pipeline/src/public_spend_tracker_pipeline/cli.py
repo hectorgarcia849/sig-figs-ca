@@ -15,9 +15,9 @@
                   safe to stop and run again)
     pst library   make the private news library on this laptop (never synced)
     pst research-extract  download the research sources: Statistics Canada's yearly trade
-                  files (CIMT), its trade-by-partner and services-trade tables, and the
-                  trade documents (Federal Register, Canada Gazette, US tariff schedule,
-                  CBP energy lists); safe to stop and run again
+                  files (CIMT), its trade-by-partner, trade-by-province and services-trade
+                  tables, and the trade documents (Federal Register, Canada Gazette,
+                  US tariff schedule, CBP energy lists); safe to stop and run again
     pst research-build    build the research database (research.duckdb) from them
     pst search    find news articles in the library by their words
 

@@ -43,7 +43,8 @@ and transform/model_statcan_trade.py):
 
     staged  trade_by_partner_monthly          12-10-0011, each release
             services_trade_by_country_annual  36-10-0007, each release
-    model   partner_trade_monthly, services_trade_annual
+            trade_by_province_monthly         12-10-0175, each release
+    model   partner_trade_monthly, services_trade_annual, provincial_trade_monthly
 
 and, from the USITC tariff database files downloaded by hand (see
 transform/tariff_database.py):

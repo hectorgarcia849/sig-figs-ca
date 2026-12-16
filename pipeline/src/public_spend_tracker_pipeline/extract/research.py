@@ -9,7 +9,8 @@ The sources (settings.RESEARCH_SOURCES):
 
     statcan_cimt      Statistics Canada's yearly trade files (extract/cimt.py)
     statcan_tables    Statistics Canada data tables, whole: trade by partner
-                      (12-10-0011) and services trade by country (36-10-0007)
+                      (12-10-0011), services trade by country (36-10-0007) and
+                      trade by province, product and partner (12-10-0175)
                       (extract/statcan.py, settings.RESEARCH_STATCAN_TABLES)
     federal_register  US trade agencies' and presidential documents (extract/federal_register.py)
     canada_gazette    every Canada Gazette issue, Parts I and II (extract/canada_gazette.py)

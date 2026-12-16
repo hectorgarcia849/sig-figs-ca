@@ -778,6 +778,20 @@ RESEARCH_STATCAN_TABLES: tuple[StatCanTable, ...] = (
             ("Countries or regions", "country"),
         ),
     ),
+    StatCanTable(
+        product_id="12100175",
+        name="trade_by_province_monthly",
+        purpose=(
+            "Canada's merchandise trade by province, product section and principal partner, "
+            "monthly, from 1997"
+        ),
+        languages=(ENGLISH,),
+        dimensions=(
+            ("Trade", "trade"),
+            ("North American Product Classification System (NAPCS)", "product"),
+            ("Principal trading partners", "partner"),
+        ),
+    ),
 )
 
 
