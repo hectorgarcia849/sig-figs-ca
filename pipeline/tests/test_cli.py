@@ -3,20 +3,14 @@
 Extract and build are replaced with stand-ins, so nothing real runs.
 """
 
-import json
 from datetime import date
 from pathlib import Path
 
 import pytest
+from fakes import fake_build, fake_release, write_json
 
 from public_spend_tracker_pipeline import cli
-from public_spend_tracker_pipeline.common.paths import (
-    BUILD_MANIFEST_FILE_NAME,
-    MANIFEST_FILE_NAME,
-    current_build_file,
-    raw_release_folder,
-    serving_build_folder,
-)
+from public_spend_tracker_pipeline.common.paths import current_build_file
 from public_spend_tracker_pipeline.common.settings import WEB_DATA_FOLDER
 
 
@@ -229,11 +223,6 @@ def test_export_options_are_passed_on(monkeypatch, tmp_path):
 # --- status -------------------------------------------------------------------
 
 
-def write_json(path, content):
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(content), encoding="utf-8")
-
-
 def test_status_on_an_empty_folder(tmp_path, capsys):
     assert cli.main(["--data-root", str(tmp_path), "status"]) == 0
     output = capsys.readouterr().out
@@ -247,18 +236,17 @@ def test_status_on_an_empty_folder(tmp_path, capsys):
 
 def test_status_shows_downloads_builds_and_the_approved_build(tmp_path, capsys):
     for release in (date(2024, 11, 28), date(2025, 11, 27)):
-        write_json(
-            raw_release_folder("statcan", "10100005", release, tmp_path) / MANIFEST_FILE_NAME, {}
-        )
-    write_json(
-        serving_build_folder("20261115-070145", tmp_path) / BUILD_MANIFEST_FILE_NAME,
-        {
+        fake_release("statcan", "10100005", release, tmp_path)
+    fake_build(
+        "20261115-070145",
+        tmp_path,
+        manifest={
             "finished_at": "2026-11-15T07:01:46+00:00",
             "datasets": [{"checks": [{}, {}]}, {"checks": [{}]}],
             "serving": {"checks": [{}, {}]},
         },
     )
-    serving_build_folder("20261115-062210", tmp_path).mkdir(parents=True)  # never finished
+    fake_build("20261115-062210", tmp_path)  # never finished
     write_json(current_build_file(tmp_path), {"build_id": "20261115-070145"})
 
     assert cli.main(["--data-root", str(tmp_path), "status"]) == 0

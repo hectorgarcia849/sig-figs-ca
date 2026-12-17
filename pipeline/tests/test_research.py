@@ -7,13 +7,13 @@ files (a bilingual CSV header, fixed-width Windows-1252 name files).
 
 import hashlib
 import io
-import json
 import zipfile
 from datetime import date
 
 import duckdb
 import httpx
 import pytest
+from fakes import fake_release, read_json
 
 from public_spend_tracker_pipeline.build.research import (
     research_model_transformers,
@@ -21,7 +21,7 @@ from public_spend_tracker_pipeline.build.research import (
 )
 from public_spend_tracker_pipeline.build.run import run_build
 from public_spend_tracker_pipeline.common.paths import (
-    MANIFEST_FILE_NAME,
+    BUILD_MANIFEST_FILE_NAME,
     RESEARCH_DATABASE_FILE_NAME,
     raw_release_folder,
     serving_build_folder,
@@ -137,10 +137,7 @@ def make_zip(flow, year, rows, names, folder=None):
 
 def store_release(root, source_file, content, release=RELEASE):
     """Put a made-up download in place, as the extractor would."""
-    folder = raw_release_folder(source_file.source, source_file.name, release, root)
-    folder.mkdir(parents=True)
     file_name = source_file.url.rsplit("/", 1)[-1]
-    (folder / file_name).write_bytes(content)
     manifest = {
         "release": release.isoformat(),
         "server_last_modified": LAST_MODIFIED,
@@ -148,8 +145,8 @@ def store_release(root, source_file, content, release=RELEASE):
         "files": [{"name": file_name, "language": "en,fr", "url": source_file.url,
                    "sha256": hashlib.sha256(content).hexdigest(), "size_bytes": len(content)}],
     }  # fmt: skip
-    (folder / MANIFEST_FILE_NAME).write_text(json.dumps(manifest), encoding="utf-8")
-    return folder
+    return fake_release(source_file.source, source_file.name, release, root,
+                        {file_name: content}, manifest)  # fmt: skip
 
 
 def made_up_releases(root):
@@ -360,8 +357,6 @@ def test_the_research_build_is_traced_on_its_lineage_page(research_build):
     assert not lineage.approved and lineage.research
     staged_names = lineage.nodes["staged--cimt_imports_names"]
     assert ("Read from the download", "cimt_imports_2013") in staged_names.facts
-    manifest = json.loads(
-        (serving_build_folder(BUILD_ID, root) / "build_manifest.json").read_text()
-    )
+    manifest = read_json(serving_build_folder(BUILD_ID, root) / BUILD_MANIFEST_FILE_NAME)
     names = [d for d in manifest["datasets"] if d["name"] == "cimt_imports_names"]
     assert names[0]["source"] == "cimt_imports_2013"

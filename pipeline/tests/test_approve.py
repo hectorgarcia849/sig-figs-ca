@@ -1,15 +1,11 @@
 """Tests for approving a build (data/serving/current.json)."""
 
-import json
 from datetime import UTC, datetime
 
 import pytest
+from fakes import fake_build, read_json
 
-from public_spend_tracker_pipeline.common.paths import (
-    BUILD_MANIFEST_FILE_NAME,
-    current_build_file,
-    serving_build_folder,
-)
+from public_spend_tracker_pipeline.common.paths import current_build_file
 from public_spend_tracker_pipeline.release.approve import (
     ApprovalError,
     approve,
@@ -24,24 +20,16 @@ UNFINISHED = "20261116-170000"
 APPROVED_AT = datetime(2026, 11, 16, 18, 2, 11, tzinfo=UTC)
 
 
-def make_build(data_root, build_id, complete=True):
-    """An empty build folder; a complete build also has its manifest."""
-    folder = serving_build_folder(build_id, data_root)
-    folder.mkdir(parents=True)
-    if complete:
-        (folder / BUILD_MANIFEST_FILE_NAME).write_text("{}", encoding="utf-8")
-
-
 @pytest.fixture
 def data_root(tmp_path):
-    make_build(tmp_path, OLDER)
-    make_build(tmp_path, NEWER)
-    make_build(tmp_path, UNFINISHED, complete=False)
+    fake_build(OLDER, tmp_path, manifest={})
+    fake_build(NEWER, tmp_path, manifest={})
+    fake_build(UNFINISHED, tmp_path)  # no manifest: the build stopped part way
     return tmp_path
 
 
 def record(data_root):
-    return json.loads(current_build_file(data_root).read_text(encoding="utf-8"))
+    return read_json(current_build_file(data_root))
 
 
 def test_newest_complete_build_skips_unfinished_ones(data_root):

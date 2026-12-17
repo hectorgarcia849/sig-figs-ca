@@ -1,10 +1,11 @@
 """Tests for reading USITC tariff database files and the ad valorem rate read from the text."""
 
-import json
 from datetime import date
 
 import duckdb
+from fakes import fake_release
 
+from public_spend_tracker_pipeline.common.settings import usitc_tariff_database_file
 from public_spend_tracker_pipeline.extract.usitc_tariff_database import citation
 from public_spend_tracker_pipeline.transform.tariff_database import (
     COLUMNS,
@@ -36,12 +37,12 @@ def test_both_layouts_are_read_the_same_way():
 
 
 def test_ad_valorem_rate_comes_from_the_text(tmp_path):
-    (tmp_path / "data.txt").write_text(PIPE, encoding="utf-8")
-    (tmp_path / "_manifest.json").write_text(
-        json.dumps({"release": "2026-11-28", "files": [{"name": "data.txt"}]})
-    )
+    source_file = usitc_tariff_database_file(2016)
+    manifest = {"release": "2026-11-28", "files": [{"name": "data.txt"}]}
+    folder = fake_release(source_file.source, source_file.name, "2026-11-28", tmp_path,
+                          {"data.txt": PIPE}, manifest)  # fmt: skip
     db = duckdb.connect()
-    staged = StagedTariffDatabase(2016, tmp_path)
+    staged = StagedTariffDatabase(2016, folder)
     staged.transform(db).create(staged.name)
     rows = db.sql(
         "SELECT hts8, mfn_ad_val_rate, mfn_ad_valorem_pct FROM tariff_database_2016 ORDER BY 1"

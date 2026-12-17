@@ -5,10 +5,10 @@ talks to a small fake that serves made-up files.
 """
 
 import hashlib
-import json
 from datetime import date
 
 import httpx
+from fakes import read_json
 
 from public_spend_tracker_pipeline.common.paths import MANIFEST_FILE_NAME, raw_table_folder
 from public_spend_tracker_pipeline.common.settings import (
@@ -101,7 +101,7 @@ def test_downloads_new_release_with_manifest_and_licence(tmp_path):
     ]
     assert (folder / "table_tableau12.csv").read_bytes() == CSV_CONTENT
 
-    manifest = json.loads((folder / MANIFEST_FILE_NAME).read_text(encoding="utf-8"))
+    manifest = read_json(folder / MANIFEST_FILE_NAME)
     assert manifest["source"] == "elections"
     assert manifest["publisher"] == "Elections Canada"
     assert manifest["table_name"] == "ge45_results_by_candidate"

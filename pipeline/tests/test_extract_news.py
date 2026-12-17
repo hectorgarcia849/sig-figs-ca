@@ -4,13 +4,13 @@ These run offline: instead of Canada.ca, the extractor talks to a small fake
 that serves a made-up news list, made-up article pages and a robots.txt.
 """
 
-import json
 import zipfile
 from dataclasses import replace
 from datetime import UTC, datetime
 
 import httpx
 import pytest
+from fakes import read_json
 
 from public_spend_tracker_pipeline.common.paths import (
     MANIFEST_FILE_NAME,
@@ -162,7 +162,7 @@ def batches(tmp_path, source=CANADA_NEWS) -> list[str]:
 
 def manifest(tmp_path, batch_id, source=CANADA_NEWS) -> dict:
     folder = raw_batch_folder(source.name, NEWS_TABLE, batch_id, tmp_path)
-    return json.loads((folder / MANIFEST_FILE_NAME).read_text(encoding="utf-8"))
+    return read_json(folder / MANIFEST_FILE_NAME)
 
 
 def statuses(tmp_path) -> dict[str, list[str]]:

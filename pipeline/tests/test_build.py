@@ -5,11 +5,11 @@ model datasets: "totals" (the sum of the numbers in each release) and
 "doubled" (each total times two), so "doubled" must run after "totals".
 """
 
-import json
 from datetime import date
 
 import duckdb
 import pytest
+from fakes import read_json
 
 from public_spend_tracker_pipeline.build.run import BuildError, file_sha256, run_build
 from public_spend_tracker_pipeline.build.serving import Serving
@@ -140,7 +140,7 @@ def test_model_runs_after_its_inputs_and_sees_every_release(tmp_path, log_text):
 
 def test_manifest_records_datasets_checks_and_fingerprints(tmp_path, log_text):
     serving = run_build(staged(), [Totals(), Doubled()], build_id=BUILD_ID, data_root=tmp_path)
-    manifest = json.loads((serving / BUILD_MANIFEST_FILE_NAME).read_text(encoding="utf-8"))
+    manifest = read_json(serving / BUILD_MANIFEST_FILE_NAME)
 
     assert manifest["build_id"] == BUILD_ID
     assert set(manifest["code"]) == {"git_commit", "uncommitted_changes"}
@@ -245,7 +245,7 @@ def test_serving_views_are_saved_inside_the_database(tmp_path, log_text, tiny_sq
 
     database = duckdb.connect(str(serving / DATABASE_FILE_NAME), read_only=True)
     assert database.sql("SELECT count(*) FROM doubled_view").fetchall() == [(2,)]
-    manifest = json.loads((serving / BUILD_MANIFEST_FILE_NAME).read_text(encoding="utf-8"))
+    manifest = read_json(serving / BUILD_MANIFEST_FILE_NAME)
     assert manifest["serving"]["sha256"] == file_sha256(tiny_sql)
     assert manifest["serving"]["checks"][0]["passed"] is True
 

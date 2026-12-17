@@ -4,15 +4,12 @@ Everything runs offline: made-up downloads laid out like the real ones (an
 English zip holding the table's CSV, and a manifest), with a handful of rows.
 """
 
-import csv
-import io
-import json
-import zipfile
 from datetime import date
 
 import duckdb
 import httpx
 import pytest
+from fakes import fake_statcan_release, read_json
 
 from public_spend_tracker_pipeline.build.research import (
     find_statcan_releases,
@@ -20,9 +17,9 @@ from public_spend_tracker_pipeline.build.research import (
 )
 from public_spend_tracker_pipeline.build.run import BuildError, latest_releases, run_build
 from public_spend_tracker_pipeline.common.paths import (
+    BUILD_MANIFEST_FILE_NAME,
     MANIFEST_FILE_NAME,
     RESEARCH_DATABASE_FILE_NAME,
-    raw_release_folder,
     raw_table_folder,
     serving_build_folder,
 )
@@ -136,23 +133,7 @@ SERVICES_ROWS = [
 
 def write_release(root, table, header, rows, release=RELEASE):
     """Store a made-up download of a table where "pst research-extract" would."""
-    folder = raw_release_folder(statcan.SOURCE_NAME, table.product_id, release, root)
-    folder.mkdir(parents=True)
-    text = io.StringIO()
-    csv.writer(text, quoting=csv.QUOTE_ALL, lineterminator="\n").writerows([header, *rows])
-    zip_name = f"{table.product_id}-eng.zip"
-    with zipfile.ZipFile(folder / zip_name, "w") as archive:
-        archive.writestr(f"{table.product_id}.csv", "﻿" + text.getvalue())
-    manifest = {
-        "source": statcan.SOURCE_NAME,
-        "product_id": table.product_id,
-        "table_name": table.name,
-        "title_en": f"Table {table.product_id}",
-        "release_time": f"{release.isoformat()}T08:30",
-        "fetched_at": "2026-12-09T12:00:00+00:00",
-        "files": [{"name": zip_name, "language": "en", "sha256": "0" * 64}],
-    }
-    (folder / MANIFEST_FILE_NAME).write_text(json.dumps(manifest), encoding="utf-8")
+    fake_statcan_release(table, root, (header, rows), release=release)
 
 
 def build(root):
@@ -371,9 +352,7 @@ def test_the_tables_are_traced_on_the_research_lineage_page(tmp_path):
     assert ("staged--trade_by_partner_monthly", "model--partner_trade_monthly") in edges
     assert ("staged--services_trade_by_country_annual", "model--services_trade_annual") in edges
     assert ("staged--trade_by_province_monthly", "model--provincial_trade_monthly") in edges
-    manifest = json.loads(
-        (serving_build_folder(BUILD_ID, tmp_path) / "build_manifest.json").read_text()
-    )
+    manifest = read_json(serving_build_folder(BUILD_ID, tmp_path) / BUILD_MANIFEST_FILE_NAME)
     sources = {source["source_id"]: source["release"] for source in manifest["sources"]}
     assert sources == {
         "statcan-12100011": "2026-12-08",

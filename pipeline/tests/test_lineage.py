@@ -10,14 +10,10 @@ nothing is built. The made-up build has:
 """
 
 import hashlib
-import json
 
-from public_spend_tracker_pipeline.common.paths import (
-    BUILD_MANIFEST_FILE_NAME,
-    MANIFEST_FILE_NAME,
-    current_build_file,
-    serving_build_folder,
-)
+from fakes import fake_build, fake_release, write_json
+
+from public_spend_tracker_pipeline.common.paths import current_build_file, serving_build_folder
 from public_spend_tracker_pipeline.common.settings import REPOSITORY_ROOT
 from public_spend_tracker_pipeline.release.lineage import (
     EXPORT,
@@ -72,27 +68,21 @@ def model(name, inputs, checks=None, description="A model dataset"):
 def make_build(data_root, uncommitted=False, serving_sha=None, spending_checks=None):
     """Write the made-up build's manifest and its download manifests."""
     for release in (OLDER, NEWER):
-        folder = data_root / "raw" / "source=statcan" / "table=10100005" / f"release={release}"
-        folder.mkdir(parents=True)
-        (folder / MANIFEST_FILE_NAME).write_text(
-            json.dumps(
+        download = {
+            "title_en": "CCOFOG by consolidated government component",
+            "release_time": f"{release}T08:30",
+            "fetched_at": f"{release}T10:00:00+00:00",
+            "files": [
                 {
-                    "title_en": "CCOFOG by consolidated government component",
-                    "release_time": f"{release}T08:30",
-                    "fetched_at": f"{release}T10:00:00+00:00",
-                    "files": [
-                        {
-                            "name": "10100005-eng.zip",
-                            "language": "en",
-                            "size_bytes": 1234,
-                            "url": "https://www150.statcan.gc.ca/n1/tbl/csv/10100005-eng.zip",
-                            "sha256": "ab" * 32,
-                        }
-                    ],
+                    "name": "10100005-eng.zip",
+                    "language": "en",
+                    "size_bytes": 1234,
+                    "url": "https://www150.statcan.gc.ca/n1/tbl/csv/10100005-eng.zip",
+                    "sha256": "ab" * 32,
                 }
-            ),  # fmt: skip
-            encoding="utf-8",
-        )
+            ],
+        }
+        fake_release("statcan", "10100005", release, data_root, manifest=download)
     manifest = {
         "build_id": BUILD_ID,
         "started_at": "2026-11-26T15:30:00+00:00",
@@ -123,9 +113,7 @@ def make_build(data_root, uncommitted=False, serving_sha=None, spending_checks=N
             "checks": [check("spending_measures: has rows")],
         },
     }
-    folder = serving_build_folder(BUILD_ID, data_root)
-    folder.mkdir(parents=True)
-    (folder / BUILD_MANIFEST_FILE_NAME).write_text(json.dumps(manifest), encoding="utf-8")
+    fake_build(BUILD_ID, data_root, manifest=manifest)
 
 
 def files_at_commit(commit, path):
@@ -236,7 +224,7 @@ def test_the_page_escapes_text_and_has_every_box(tmp_path):
 
 def test_the_page_says_when_the_build_is_approved(tmp_path):
     make_build(tmp_path)
-    current_build_file(tmp_path).write_text(json.dumps({"build_id": BUILD_ID}), encoding="utf-8")
+    write_json(current_build_file(tmp_path), {"build_id": BUILD_ID})
     lineage = read_lineage(BUILD_ID, tmp_path, REPOSITORY_ROOT, files_at_commit)
     assert lineage.approved
     assert "Approved: the site shows this build" in render_page(lineage)

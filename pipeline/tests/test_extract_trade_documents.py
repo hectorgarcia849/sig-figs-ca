@@ -10,6 +10,7 @@ from datetime import date
 from urllib.parse import parse_qs, urlparse
 
 import httpx
+from fakes import read_json
 
 from public_spend_tracker_pipeline.common.paths import (
     MANIFEST_FILE_NAME,
@@ -34,7 +35,7 @@ def batch_manifests(source, table, root):
     found = []
     for batch_id in complete_batches(raw_table_folder(source, table, root)):
         folder = raw_batch_folder(source, table, batch_id, root)
-        found.append((folder, json.loads((folder / MANIFEST_FILE_NAME).read_text())))
+        found.append((folder, read_json(folder / MANIFEST_FILE_NAME)))
     return found
 
 
@@ -303,7 +304,7 @@ def test_each_release_is_stored_under_its_start_date(tmp_path, monkeypatch):
 
     assert [r.status for r in results] == ["downloaded", "downloaded", "downloaded"]
     folder = raw_release_folder("usitc_hts", "chapter_99", date(2026, 11, 10), tmp_path)
-    manifest = json.loads((folder / MANIFEST_FILE_NAME).read_text())
+    manifest = read_json(folder / MANIFEST_FILE_NAME)
     assert manifest["hts_release"] == "2026HTSRev23" and manifest["hts_release_end"] is None
     assert (folder / "chapter_99.pdf").read_bytes().startswith(b"%PDF")
 

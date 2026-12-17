@@ -6,10 +6,10 @@ details, download link, file download) with made-up content.
 """
 
 import hashlib
-import json
 
 import httpx
 import pytest
+from fakes import read_json
 
 from public_spend_tracker_pipeline.common.paths import MANIFEST_FILE_NAME, raw_table_folder
 from public_spend_tracker_pipeline.common.settings import ENGLISH, FRENCH, StatCanTable
@@ -125,7 +125,7 @@ def test_downloads_new_release_with_manifest(tmp_path):
         METADATA_FILE_NAME,
     ]
 
-    manifest = json.loads((release / MANIFEST_FILE_NAME).read_text(encoding="utf-8"))
+    manifest = read_json(release / MANIFEST_FILE_NAME)
     assert manifest["product_id"] == "10100005"
     assert manifest["release_time"] == RELEASE_TIME
     assert manifest["title_fr"] == "Tableau d'essai"

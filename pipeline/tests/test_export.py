@@ -5,15 +5,14 @@ with made-up model tables and the real serving views, for Canada ("ca") and
 Quebec ("qc") over fiscal years 2023-24 and 2024-25.
 """
 
-import json
 from datetime import UTC, date, datetime
 
 import duckdb
 import pytest
+from fakes import create_table, fake_build, read_json
 
 from public_spend_tracker_pipeline.build.serving import Serving
 from public_spend_tracker_pipeline.common.paths import (
-    BUILD_MANIFEST_FILE_NAME,
     DATABASE_FILE_NAME,
     serving_build_folder,
 )
@@ -25,7 +24,6 @@ from public_spend_tracker_pipeline.release.export import (
     export_site,
     run_export,
 )
-from public_spend_tracker_pipeline.transform.base import sql_table
 
 OLDER = "20261115-070145"
 NEWER = "20261116-152117"
@@ -42,32 +40,27 @@ EXPORTED_FILES = [
 ]
 
 
-def create(db, name, columns, rows):
-    db.sql(f"CREATE TABLE {name} AS {sql_table(columns, rows)}")
-
-
 def make_build(data_root, build_id, complete=True):
     """A build folder with a small database; complete builds also get a manifest."""
-    folder = serving_build_folder(build_id, data_root)
-    folder.mkdir(parents=True)
+    folder = fake_build(build_id, data_root, manifest={} if complete else None)
     db = duckdb.connect(str(folder / DATABASE_FILE_NAME))
 
-    create(db, "jurisdictions", ["code", "name_en", "name_fr", "kind", "sort_order"], [
+    create_table(db, "jurisdictions", ["code", "name_en", "name_fr", "kind", "sort_order"], [
         ("ca", "Canada", "Canada", "country", 1),
         ("qc", "Quebec", "Québec", "province", 2),
     ])  # fmt: skip
-    create(db, "functions",
+    create_table(db, "functions",
         ["function_id", "level", "parent_id", "name_en", "name_fr", "sort_order"],
         [("701", 1, None, "General public services", "Services publics généraux", 1)],
     )  # fmt: skip
-    create(db, "spending",
+    create_table(db, "spending",
         ["view", "jurisdiction", "function_id", "fiscal_year", "amount",
          "transfers_to_governments", "revision_status", "release", "source_id", "vector"],
         [("federal", "ca", "701", 2023, 1000, 400, "revised", RELEASE, "statcan-10100024", "v1"),
          ("federal", "ca", "701", 2024, 1000, 400, "preliminary", RELEASE, "statcan-10100024",
           "v1")],
     )  # fmt: skip
-    create(db, "municipal_transfers",
+    create_table(db, "municipal_transfers",
         ["jurisdiction", "fiscal_year", "amount", "revision_status", "release", "source_id",
          "vector"],
         [("qc", 2024, 300, "preliminary", RELEASE, "statcan-10100020", "v2")],
@@ -81,8 +74,9 @@ def make_build(data_root, build_id, complete=True):
             ]
             context += [(code, basis, year, "population", 3.0, "exact") for year in (2023, 2024)]
             context += [(code, basis, year, "gdp", 7000.0, "exact") for year in (2023, 2024)]
-    create(db, "context", ["jurisdiction", "basis", "year", "series", "value", "method"], context)
-    create(db, "sources",
+    context_columns = ["jurisdiction", "basis", "year", "series", "value", "method"]
+    create_table(db, "context", context_columns, context)
+    create_table(db, "sources",
         ["source_id", "publisher", "table_number", "title_en", "title_fr", "release",
          "url_en", "url_fr", "doi", "licence", "licence_url", "sha256_en"],
         [("statcan-10100024", "Statistics Canada", "10-10-0024-01", "Functions", "Fonctions",
@@ -92,12 +86,6 @@ def make_build(data_root, build_id, complete=True):
 
     Serving().prepare(db, build_id, datetime(2026, 11, 16, 15, 21, 17, tzinfo=UTC))
     db.close()
-    if complete:
-        (folder / BUILD_MANIFEST_FILE_NAME).write_text("{}", encoding="utf-8")
-
-
-def read(folder, file_name):
-    return json.loads((folder / file_name).read_text(encoding="utf-8"))
 
 
 @pytest.fixture
@@ -140,12 +128,12 @@ def test_every_file_is_written(data_root, out):
     rows = run_export(OLDER, out, data_root)
     assert sorted(path.name for path in out.iterdir()) == EXPORTED_FILES
     assert rows["spending.json"] == 4  # 2 years x included and excluded, fiscal basis only
-    assert read(out, "meta.json")["build_id"] == OLDER
+    assert read_json(out / "meta.json")["build_id"] == OLDER
 
 
 def test_meta_has_the_build_years_and_sources(data_root, out):
     run_export(NEWER, out, data_root)
-    meta = read(out, "meta.json")
+    meta = read_json(out / "meta.json")
     assert {key: meta[key] for key in ("build_id", "built_at", "base_year")} == {
         "build_id": NEWER,
         "built_at": "2026-11-16T15:21:17",
@@ -160,7 +148,7 @@ def test_meta_has_the_build_years_and_sources(data_root, out):
 
 def test_spending_rows_are_fiscal_and_rounded(data_root, out):
     run_export(NEWER, out, data_root)
-    rows = read(out, "spending.json")
+    rows = read_json(out / "spending.json")
     assert rows[0] == {
         "view": "federal",
         "jurisdiction": "ca",
@@ -183,7 +171,7 @@ def test_spending_rows_are_fiscal_and_rounded(data_root, out):
 
 def test_municipal_transfers_are_exported(data_root, out):
     run_export(NEWER, out, data_root)
-    [row] = read(out, "municipal_transfers.json")
+    [row] = read_json(out / "municipal_transfers.json")
     assert (row["jurisdiction"], row["amount"], row["amount_per_person"]) == ("qc", 300, 100.0)
 
 
@@ -207,7 +195,7 @@ def test_a_failed_export_leaves_the_old_one_alone(data_root, out):
     run_export(OLDER, out, data_root)
     with pytest.raises(ExportError):
         run_export(UNFINISHED, out, data_root)
-    assert read(out, "meta.json")["build_id"] == OLDER
+    assert read_json(out / "meta.json")["build_id"] == OLDER
 
 
 # --- The command ------------------------------------------------------------
@@ -216,12 +204,12 @@ def test_a_failed_export_leaves_the_old_one_alone(data_root, out):
 def test_export_site_uses_the_approved_build(data_root, out):
     approve(OLDER, data_root)
     assert export_site(data_root, destination=out) == 0
-    assert read(out, "meta.json")["build_id"] == OLDER
+    assert read_json(out / "meta.json")["build_id"] == OLDER
 
 
 def test_export_site_can_export_a_build_that_is_not_approved(data_root, out):
     assert export_site(data_root, NEWER, out) == 0
-    assert read(out, "meta.json")["build_id"] == NEWER
+    assert read_json(out / "meta.json")["build_id"] == NEWER
 
 
 def test_export_site_returns_1_when_no_build_is_approved(data_root, out):
@@ -244,27 +232,28 @@ RIDING_FILES = [
 def add_riding_data(data_root, build_id):
     """Riding tables, as a build made after the riding map was added has them."""
     db = duckdb.connect(str(serving_build_folder(build_id, data_root) / DATABASE_FILE_NAME))
-    create(db, "elections", ["code", "name_en", "name_fr", "voting_day", "general"],
-           [("ge45", "45th general election", "45e élection générale", date(2025, 4, 28),
+    create_table(db, "elections", ["code", "name_en", "name_fr", "voting_day", "general"],
+                 [("ge45", "45th general election", "45e élection générale", date(2025, 4, 28),
              True)])  # fmt: skip
-    create(db, "parties",
-           ["code", "name_en", "name_fr", "short_en", "short_fr", "label", "sort_order"],
-           [("liberal", "Liberal", "Libéral", "Liberal", "Libéral", "Liberal/Libéral", 1),
+    create_table(db, "parties",
+                 ["code", "name_en", "name_fr", "short_en", "short_fr", "label", "sort_order"],
+                 [("liberal", "Liberal", "Libéral", "Liberal", "Libéral", "Liberal/Libéral", 1),
             ("ndp", "NDP-New Democratic Party", "NPD-Nouveau Parti démocratique", "NDP", "NPD",
              "x", 2)])  # fmt: skip
-    create(db, "ridings", ["code", "name_en", "name_fr", "jurisdiction", "source_id", "release"],
-           [("10001", "Avalon", "Avalon", "nl", "elections-x", RELEASE)])  # fmt: skip
-    create(db, "election_districts",
-           ["election", "riding", "name_at_election_en", "name_at_election_fr", "renamed",
+    create_table(db, "ridings",
+                 ["code", "name_en", "name_fr", "jurisdiction", "source_id", "release"],
+                 [("10001", "Avalon", "Avalon", "nl", "elections-x", RELEASE)])  # fmt: skip
+    create_table(db, "election_districts",
+                 ["election", "riding", "name_at_election_en", "name_at_election_fr", "renamed",
             "population", "electors", "voting_desks", "valid_ballots", "rejected_ballots",
             "total_ballots", "turnout_pct", "source_id", "release"],
-           [("ge45", "10001", "Avalon", "Avalon", False, 80000, 70000, 200, 47030, 389, 47419,
+                 [("ge45", "10001", "Avalon", "Avalon", False, 80000, 70000, 200, 47030, 389, 47419,
              66.9, "elections-y", RELEASE)])  # fmt: skip
-    create(db, "election_candidates",
-           ["election", "riding", "candidate", "party", "votes", "vote_share_pct", "elected",
+    create_table(db, "election_candidates",
+                 ["election", "riding", "candidate", "party", "votes", "vote_share_pct", "elected",
             "incumbent", "margin_votes", "margin_pct", "residence", "occupation", "source_id",
             "release"],
-           [("ge45", "10001", "Steve Kent", "ndp", 16953, 36.0, False, False, None, None,
+                 [("ge45", "10001", "Steve Kent", "ndp", 16953, 36.0, False, False, None, None,
              "Somewhere", "Someone", "elections-z", RELEASE),
             ("ge45", "10001", "Paul Connors", "liberal", 27563, 58.6, True, True, 10610, 22.6,
              "Somewhere", "Someone", "elections-z", RELEASE)])  # fmt: skip
@@ -293,11 +282,11 @@ def test_riding_files_are_written_when_the_build_has_riding_data(data_root, out,
     assert sorted(path.name for path in out.iterdir()) == sorted(EXPORTED_FILES + RIDING_FILES)
     assert stand_in_map == [(NEWER, {"10001"})]
     assert rows["ridings.topo.json"] == 1
-    assert read(out, "elections.json") == [{
+    assert read_json(out / "elections.json") == [{
         "code": "ge45", "name_en": "45th general election",
         "name_fr": "45e élection générale", "voting_day": "2025-04-28", "general": True,
     }]  # fmt: skip
-    candidates = read(out, "election_candidates.json")
+    candidates = read_json(out / "election_candidates.json")
     assert [c["candidate"] for c in candidates] == [
         "Paul Connors",
         "Steve Kent",
@@ -308,7 +297,7 @@ def test_riding_files_are_written_when_the_build_has_riding_data(data_root, out,
         "margin_votes": 10610, "margin_pct": 22.6, "release": "2025-11-27",
         "source_id": "elections-z",
     }  # fmt: skip
-    assert "label" not in read(out, "parties.json")[0]
+    assert "label" not in read_json(out / "parties.json")[0]
 
 
 def test_builds_without_riding_data_skip_the_riding_files(data_root, out, stand_in_map):
@@ -341,7 +330,7 @@ def test_news_items_are_exported_newest_first_as_citations(data_root, out):
     add_news(data_root, OLDER)
     rows = run_export(OLDER, out, data_root)
     assert rows["news_items.json"] == 2
-    assert read(out, "news_items.json") == [
+    assert read_json(out / "news_items.json") == [
         {"link": "https://www.canada.ca/en/b.html", "language": "en", "type": "backgrounders",
          "title": "Newer", "published_date": "2026-11-21", "departments": [],
          "other_language_link": "https://www.canada.ca/fr/b.html"},
@@ -353,4 +342,4 @@ def test_news_items_are_exported_newest_first_as_citations(data_root, out):
 
 def test_a_build_without_news_exports_an_empty_list(data_root, out):
     run_export(OLDER, out, data_root)
-    assert read(out, "news_items.json") == []
+    assert read_json(out / "news_items.json") == []

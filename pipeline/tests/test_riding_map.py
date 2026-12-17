@@ -5,21 +5,14 @@ are skipped where the site's tools (pnpm and mapshaper) are not installed.
 """
 
 import io
-import json
 import shutil
 import subprocess
 import zipfile
-from datetime import date
 
 import pytest
 import shapefile
+from fakes import fake_build, fake_release, read_json
 
-from public_spend_tracker_pipeline.common.paths import (
-    BUILD_MANIFEST_FILE_NAME,
-    MANIFEST_FILE_NAME,
-    raw_release_folder,
-    serving_build_folder,
-)
 from public_spend_tracker_pipeline.common.settings import LAND_OUTLINE_FILE
 from public_spend_tracker_pipeline.release import riding_map
 from public_spend_tracker_pipeline.release.riding_map import (
@@ -108,7 +101,7 @@ def land_zip(tmp_path):
 
 def widest_x(map_file) -> float:
     """The largest x coordinate in a TopoJSON map, decoding its arcs."""
-    topology = json.loads(map_file.read_text(encoding="utf-8"))
+    topology = read_json(map_file)
     scale, translate = topology["transform"]["scale"], topology["transform"]["translate"]
     widest = None
     for arc in topology["arcs"]:
@@ -162,15 +155,11 @@ def test_missing_pnpm_gives_a_clear_error(tmp_path, monkeypatch):
 
 def test_the_build_manifest_says_which_release_to_use(tmp_path):
     for release in ("2026-11-20", "2026-11-24"):
-        folder = raw_release_folder(LAND_OUTLINE_FILE.source, LAND_OUTLINE_FILE.name,
-                                    date.fromisoformat(release), tmp_path)  # fmt: skip
-        folder.mkdir(parents=True)
         manifest = {"files": [{"name": "AC_1M_BoundaryPolygons.shp.zip"}]}
-        (folder / MANIFEST_FILE_NAME).write_text(json.dumps(manifest), encoding="utf-8")
-    build = serving_build_folder("20261124-062740", tmp_path)
-    build.mkdir(parents=True)
+        fake_release(LAND_OUTLINE_FILE.source, LAND_OUTLINE_FILE.name, release, tmp_path,
+                     manifest=manifest)  # fmt: skip
     sources = [{"table_name": "land_outline", "release": "2026-11-20"}]
-    (build / BUILD_MANIFEST_FILE_NAME).write_text(json.dumps({"sources": sources}))
+    fake_build("20261124-062740", tmp_path, manifest={"sources": sources})
 
     found = downloaded_file("20261124-062740", LAND_OUTLINE_FILE, tmp_path)
 
@@ -179,8 +168,6 @@ def test_the_build_manifest_says_which_release_to_use(tmp_path):
 
 
 def test_a_build_without_the_file_stops_the_export(tmp_path):
-    build = serving_build_folder("20261124-062740", tmp_path)
-    build.mkdir(parents=True)
-    (build / BUILD_MANIFEST_FILE_NAME).write_text(json.dumps({"sources": []}))
+    fake_build("20261124-062740", tmp_path, manifest={"sources": []})
     with pytest.raises(RidingMapError, match="lists no land_outline"):
         downloaded_file("20261124-062740", LAND_OUTLINE_FILE, tmp_path)

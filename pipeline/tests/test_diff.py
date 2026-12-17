@@ -9,11 +9,11 @@ Each test makes two tiny builds with known differences:
 """
 
 import csv
-import json
 from datetime import date
 
 import duckdb
 import pytest
+from fakes import fake_build
 
 from public_spend_tracker_pipeline.common.paths import (
     BUILD_MANIFEST_FILE_NAME,
@@ -63,29 +63,24 @@ def spending_rows(years, changes=None, leave_out=()):
 def make_build(
     data_root, build_id, years, release, spending, cpi_2024=110.0, checks=3, municipal_2024=None
 ):
-    folder = serving_build_folder(build_id, data_root)
-    folder.mkdir(parents=True)
-    db = duckdb.connect(str(folder / DATABASE_FILE_NAME))
-
-    def create(name, columns, rows):
-        db.sql(f"CREATE TABLE {name} AS {sql_table(columns, rows)}")
-
-    create("jurisdictions", ["code", "name_en", "sort_order"], JURISDICTIONS)
-    create("functions", ["function_id", "level", "name_en"], FUNCTIONS)
-    create("spending",
-        ["view", "jurisdiction", "function_id", "fiscal_year", "amount", "revision_status"],
-        spending)  # fmt: skip
-    create("municipal_transfers", ["jurisdiction", "fiscal_year", "amount"],
-           [("on", year, municipal_2024 if year == 2024 and municipal_2024 else 5 * BILLION)
-            for year in years])  # fmt: skip
-    create("context", ["jurisdiction", "series", "basis", "year", "value"],
-        [("on", "cpi", basis, 2024, cpi_2024) for basis in ("calendar", "fiscal")]
-        + [("on", "population", "calendar", 2024, 16_000_000.0)])  # fmt: skip
-    create("sources", ["source_id", "table_number", "title_en", "release"],
-           [("statcan-10100005", "10-10-0005-01", "Government finance", release)])  # fmt: skip
-    db.close()
+    tables = {
+        "jurisdictions": (["code", "name_en", "sort_order"], JURISDICTIONS),
+        "functions": (["function_id", "level", "name_en"], FUNCTIONS),
+        "spending": (
+            ["view", "jurisdiction", "function_id", "fiscal_year", "amount", "revision_status"],
+            spending,
+        ),
+        "municipal_transfers": (["jurisdiction", "fiscal_year", "amount"],
+            [("on", year, municipal_2024 if year == 2024 and municipal_2024 else 5 * BILLION)
+             for year in years]),
+        "context": (["jurisdiction", "series", "basis", "year", "value"],
+            [("on", "cpi", basis, 2024, cpi_2024) for basis in ("calendar", "fiscal")]
+            + [("on", "population", "calendar", 2024, 16_000_000.0)]),
+        "sources": (["source_id", "table_number", "title_en", "release"],
+            [("statcan-10100005", "10-10-0005-01", "Government finance", release)]),
+    }  # fmt: skip
     manifest = {"datasets": [{"checks": [{}] * checks}], "serving": {"checks": [{}]}}
-    (folder / BUILD_MANIFEST_FILE_NAME).write_text(json.dumps(manifest), encoding="utf-8")
+    fake_build(build_id, data_root, tables, manifest)
 
 
 HEALTH_ON = ("province_wide", "on", "707", 2024)

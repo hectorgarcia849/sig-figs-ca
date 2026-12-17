@@ -13,15 +13,13 @@ import zipfile
 from datetime import date
 
 import duckdb
+from fakes import fake_batch, fake_release
 
 from public_spend_tracker_pipeline.build import research
 from public_spend_tracker_pipeline.build.run import latest_releases, run_build
 from public_spend_tracker_pipeline.common.paths import (
-    MANIFEST_FILE_NAME,
     RESEARCH_DATABASE_FILE_NAME,
     cache_file,
-    raw_batch_folder,
-    raw_release_folder,
 )
 from public_spend_tracker_pipeline.common.settings import CBP_ENERGY_LISTS, HTS_TEXT_CACHE
 from public_spend_tracker_pipeline.extract import published
@@ -119,27 +117,17 @@ def test_order_schedules_reads_each_schedule_and_stops_at_the_explanation():
 # --- A whole (trade-only) build -------------------------------------------------------
 
 
-def write_json(path, data):
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(data), encoding="utf-8")
-
-
 def make_hts_release(root, day, name, text):
     """A tariff schedule release folder, with its text already in the cache."""
-    folder = raw_release_folder("usitc_hts", "chapter_99", day, root)
-    folder.mkdir(parents=True)
     pdf = b"%PDF-1.6 " + name.encode()
-    (folder / "chapter_99.pdf").write_bytes(pdf)
     sha = hashlib.sha256(pdf).hexdigest()
-    write_json(
-        folder / MANIFEST_FILE_NAME,
-        {
-            "release": day.isoformat(),
-            "fetched_at": "2026-11-29T00:00:00+00:00",
-            "hts_release": name,
-            "files": [{"name": "chapter_99.pdf", "language": "en", "sha256": sha}],
-        },
-    )
+    manifest = {
+        "release": day.isoformat(),
+        "fetched_at": "2026-11-29T00:00:00+00:00",
+        "hts_release": name,
+        "files": [{"name": "chapter_99.pdf", "language": "en", "sha256": sha}],
+    }
+    fake_release("usitc_hts", "chapter_99", day, root, {"chapter_99.pdf": pdf}, manifest)
     cached = cache_file(HTS_TEXT_CACHE, sha, ".txt", root)
     cached.parent.mkdir(parents=True, exist_ok=True)
     cached.write_text(text, encoding="utf-8")
@@ -147,8 +135,6 @@ def make_hts_release(root, day, name, text):
 
 def make_cbp_list(root, source_file, day, rows):
     """A CBP energy list as a tiny .xlsx: a title row, a header row, then the rows."""
-    folder = raw_release_folder(source_file.source, source_file.name, day, root)
-    folder.mkdir(parents=True)
     texts = ["Energy list", "Commodity", "HTS Number", "HTS Description"]
     for commodity, number, description in rows:
         texts += [commodity, number, description]
@@ -188,34 +174,30 @@ def make_cbp_list(root, source_file, day, rows):
             "xl/worksheets/sheet1.xml",
             f'<worksheet xmlns="{ns}"><sheetData>{"".join(sheet_rows)}</sheetData></worksheet>',
         )
-    (folder / published.file_name(source_file)).write_bytes(buffer.getvalue())
-    write_json(
-        folder / MANIFEST_FILE_NAME,
-        {
-            "release": day.isoformat(),
-            "fetched_at": "2026-11-29T00:00:00+00:00",
-            "files": [{"name": published.file_name(source_file), "language": "en", "sha256": "x"}],
-        },
-    )
+    file_name = published.file_name(source_file)
+    manifest = {
+        "release": day.isoformat(),
+        "fetched_at": "2026-11-29T00:00:00+00:00",
+        "files": [{"name": file_name, "language": "en", "sha256": "x"}],
+    }
+    fake_release(source_file.source, source_file.name, day, root,
+                 {file_name: buffer.getvalue()}, manifest)  # fmt: skip
 
 
 def make_batch(root, source, table, batch_id, lists, documents, manifest):
-    folder = raw_batch_folder(source, table, batch_id, root)
-    folder.mkdir(parents=True)
-    for name, content in lists.items():
-        (folder / name).write_bytes(content)
-    with zipfile.ZipFile(folder / DOCUMENTS_FILE_NAME, "w") as zipped:
+    """A batch of documents: its listings, the documents zipped together, and its manifest."""
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w") as zipped:
         for name, content in documents.items():
             zipped.writestr(name, content)
-    write_json(
-        folder / MANIFEST_FILE_NAME,
-        {
-            "batch": batch_id,
-            "fetched_at": "2026-11-29T00:00:00+00:00",
-            "documents_file": DOCUMENTS_FILE_NAME,
-            **manifest,
-        },
-    )
+    manifest = {
+        "batch": batch_id,
+        "fetched_at": "2026-11-29T00:00:00+00:00",
+        "documents_file": DOCUMENTS_FILE_NAME,
+        **manifest,
+    }
+    files = {**lists, DOCUMENTS_FILE_NAME: buffer.getvalue()}
+    fake_batch(source, table, batch_id, root, files, manifest)
 
 
 def test_trade_build_makes_every_dataset(tmp_path):

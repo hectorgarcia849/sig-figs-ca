@@ -1,14 +1,13 @@
 """Tests for the staged Elections Canada datasets, read from small made-up files."""
 
 import io
-import json
 import zipfile
 
 import duckdb
 import pytest
 import shapefile
+from fakes import fake_release
 
-from public_spend_tracker_pipeline.common.paths import MANIFEST_FILE_NAME
 from public_spend_tracker_pipeline.common.settings import ELECTIONS_FILES
 from public_spend_tracker_pipeline.transform.staged_elections import (
     RESULTS_BY_CANDIDATE,
@@ -50,12 +49,8 @@ CANDIDATE_CSV = (
 
 def release_folder(tmp_path, file_name: str, content: bytes):
     """A downloaded release: the file and its manifest."""
-    folder = tmp_path / "release=2026-11-24"
-    folder.mkdir()
-    (folder / file_name).write_bytes(content)
     manifest = {"release": "2026-11-24", "files": [{"name": file_name}]}
-    (folder / MANIFEST_FILE_NAME).write_text(json.dumps(manifest), encoding="utf-8")
-    return folder
+    return fake_release("elections", "test", "2026-11-24", tmp_path, {file_name: content}, manifest)
 
 
 def boundary_zip(fields=("ED_CF_NUM", "ED_NAMEE", "CF_NOMF"), encoding="UTF-8") -> bytes:
