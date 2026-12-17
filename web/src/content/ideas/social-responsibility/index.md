@@ -11,7 +11,6 @@ sources:
   - id: portrait-of-milton-friedman
     name: The Friedman Foundation for Educational Choice. (2004, September 17). Portrait of Milton Friedman [Photograph]. Wikimedia Commons. https://commons.wikimedia.org/wiki/File:Portrait_of_Milton_Friedman.jpg
     url: https://upload.wikimedia.org/wikipedia/commons/2/20/Portrait_of_Milton_Friedman.jpg?utm_source=commons.wikimedia.org&utm_campaign=index&utm_content=original
-    
 ---
 
 This is a story in development.
