@@ -55,289 +55,35 @@ transform/tariff_database.py):
 Reading the tariff schedule PDFs is slow, so their text is kept in
 data/research/cache/ and read from there by later builds.
 
+Which downloads it reads, which staged datasets they make and which model
+datasets it builds are listed in registry.py. Sources not downloaded yet are
+left out, and so are the model datasets that need them; only the CIMT files
+must be there (all but the current year's).
+
 "pst lineage --research" draws the newest research build, as for the site's.
 """
 
 from __future__ import annotations
 
-import json
 import logging
-from datetime import date
 from pathlib import Path
 
-from public_spend_tracker_pipeline.build.run import BuildError, latest_releases, run_build
+from public_spend_tracker_pipeline.build.run import (
+    BuildError,
+    find_downloads,
+    run_build,
+    transformers_for,
+)
 from public_spend_tracker_pipeline.common.logs import start_logging, stop_logging
 from public_spend_tracker_pipeline.common.paths import (
-    MANIFEST_FILE_NAME,
     RESEARCH_DATABASE_FILE_NAME,
-    complete_batches,
-    complete_releases,
     new_build_id,
-    raw_batch_folder,
-    raw_release_folder,
-    raw_table_folder,
     research_root,
 )
-from public_spend_tracker_pipeline.common.settings import (
-    CANADA_GAZETTE_ISSUES,
-    CBP_ENERGY_LISTS,
-    CIMT_FLOWS,
-    DATA_ROOT,
-    FEDERAL_REGISTER_DOCUMENTS,
-    RESEARCH_STATCAN_TABLES,
-    USITC_HTS_CHAPTER_99,
-    USITC_TARIFF_DATABASE_FIRST_YEAR,
-    DocumentSource,
-    PublishedFile,
-    StatCanTable,
-    cimt_files,
-    cimt_flow_of,
-    usitc_tariff_database_file,
-)
-from public_spend_tracker_pipeline.extract import statcan
-from public_spend_tracker_pipeline.transform.base import Transformer
-from public_spend_tracker_pipeline.transform.model_cimt import (
-    CodeContinuity,
-    CodesMonthly,
-    TradeMonthly,
-)
-from public_spend_tracker_pipeline.transform.model_statcan_trade import (
-    statcan_trade_model_transformers,
-)
-from public_spend_tracker_pipeline.transform.model_tariffs import (
-    TariffMeasureDocuments,
-    TariffMeasures,
-    TariffProductSpells,
-)
-from public_spend_tracker_pipeline.transform.model_trade_documents import (
-    FederalRegisterDocuments,
-    GazetteInstruments,
-    GazetteScheduleItems,
-)
-from public_spend_tracker_pipeline.transform.staged_cimt import StagedCimtNames, StagedCimtTrade
-from public_spend_tracker_pipeline.transform.staged_statcan import StagedStatCanTable
-from public_spend_tracker_pipeline.transform.staged_trade import (
-    CbpEnergyCodes,
-    HtsListCodes,
-    StagedCbpEnergyList,
-    StagedHtsChapter99Lists,
-)
-from public_spend_tracker_pipeline.transform.tariff_database import (
-    StagedTariffDatabase,
-    TariffBaseRates,
-    TariffDatabaseCitations,
-)
+from public_spend_tracker_pipeline.common.settings import DATA_ROOT
+from public_spend_tracker_pipeline.registry import RESEARCH
 
 log = logging.getLogger(__name__)
-
-CimtReleases = dict[PublishedFile, list[Path]]
-
-
-def find_cimt_releases(root: Path) -> CimtReleases:
-    """Every complete download of every CIMT file, oldest first.
-
-    A year with no download stops the build, except the current year, whose
-    file may not be published yet.
-    """
-    files = cimt_files()
-    newest_year = max(cimt_flow_of(source_file)[1] for source_file in files)
-    releases: CimtReleases = {}
-    for source_file in files:
-        folder = raw_table_folder(source_file.source, source_file.name, root)
-        dates = complete_releases(folder)
-        if not dates:
-            if cimt_flow_of(source_file)[1] == newest_year:
-                continue
-            raise BuildError(
-                f"No complete download of {source_file.name} in {folder}. "
-                'Run "pst research-extract" first.'
-            )
-        releases[source_file] = [
-            raw_release_folder(source_file.source, source_file.name, day, root) for day in dates
-        ]
-    return releases
-
-
-def research_staged_transformers(releases: CimtReleases) -> list[Transformer]:
-    """A trade dataset per release of every file, plus names from each flow's newest year."""
-    staged: list[Transformer] = [
-        StagedCimtTrade(source_file, folder)
-        for source_file, folders in releases.items()
-        for folder in folders
-    ]
-    for flow in CIMT_FLOWS:
-        of_flow = [f for f in releases if cimt_flow_of(f)[0] == flow]
-        if of_flow:
-            newest = max(of_flow, key=lambda f: cimt_flow_of(f)[1])
-            staged += [StagedCimtNames(newest, folder) for folder in releases[newest]]
-    return staged
-
-
-def research_model_transformers(releases: CimtReleases | None = None) -> list[Transformer]:
-    """The CIMT model transformers, reading the year files downloaded (all, if not given)."""
-    files = list(releases) if releases is not None else list(cimt_files())
-    model: list[Transformer] = []
-    for flow in CIMT_FLOWS:
-        year_files = [f.name for f in files if cimt_flow_of(f)[0] == flow]
-        model += [TradeMonthly(flow, year_files), CodesMonthly(flow)]
-    model.append(CodeContinuity(CIMT_FLOWS))
-    return model
-
-
-def every_research_model_transformer() -> list[Transformer]:
-    """Every research model transformer, whatever has been downloaded.
-
-    The lineage page uses this to find each research model's code and columns.
-    """
-    return [
-        *research_model_transformers(),
-        *statcan_trade_model_transformers(),
-        HtsListCodes(),
-        CbpEnergyCodes(),
-        FederalRegisterDocuments(),
-        GazetteInstruments(),
-        GazetteScheduleItems(),
-        TariffMeasures(),
-        TariffMeasureDocuments(),
-        TariffProductSpells(),
-        TariffBaseRates(),
-        TariffDatabaseCitations(),
-    ]
-
-
-StatCanReleases = dict[StatCanTable, list[Path]]
-
-
-def find_statcan_releases(root: Path) -> StatCanReleases:
-    """Every complete download of each research Statistics Canada table, oldest first.
-
-    Tables not downloaded yet are left out (the build goes ahead without them).
-    """
-    found: StatCanReleases = {}
-    for table in RESEARCH_STATCAN_TABLES:
-        dates = complete_releases(raw_table_folder(statcan.SOURCE_NAME, table.product_id, root))
-        if dates:
-            found[table] = [
-                raw_release_folder(statcan.SOURCE_NAME, table.product_id, day, root)
-                for day in dates
-            ]
-    return found
-
-
-def statcan_transformers(
-    releases: StatCanReleases,
-) -> tuple[list[Transformer], list[Transformer]]:
-    """The staged datasets (one per table and release) and the model datasets they feed."""
-    staged: list[Transformer] = [
-        StagedStatCanTable(table, folder)
-        for table, folders in releases.items()
-        for folder in folders
-    ]
-    return staged, statcan_trade_model_transformers({table.name for table in releases})
-
-
-TradeReleases = dict[PublishedFile, list[Path]]
-TariffDatabaseReleases = dict[int, list[Path]]
-
-
-def find_tariff_database_releases(root: Path) -> TariffDatabaseReleases:
-    """Every stored release of every year's USITC tariff database file, by year, oldest first."""
-    found: TariffDatabaseReleases = {}
-    for year in range(USITC_TARIFF_DATABASE_FIRST_YEAR, date.today().year + 1):
-        source_file = usitc_tariff_database_file(year)
-        dates = complete_releases(raw_table_folder(source_file.source, source_file.name, root))
-        if dates:
-            found[year] = [
-                raw_release_folder(source_file.source, source_file.name, day, root) for day in dates
-            ]
-    return found
-
-
-def tariff_database_transformers(
-    releases: TariffDatabaseReleases,
-) -> tuple[list[Transformer], list[Transformer]]:
-    """The staged datasets (one per year and release) and model datasets of the tariff database."""
-    staged: list[Transformer] = [
-        StagedTariffDatabase(year, folder)
-        for year, folders in releases.items()
-        for folder in folders
-    ]
-    if not releases:
-        return staged, []
-    newest = [(year, folders[-1]) for year, folders in releases.items()]
-    return staged, [TariffBaseRates(list(releases)), TariffDatabaseCitations(newest)]
-
-
-TradeBatches = dict[DocumentSource, list[Path]]
-
-
-def find_trade_releases(root: Path) -> TradeReleases:
-    """The tariff schedule's Chapter 99 releases and CBP's energy lists downloaded so far.
-
-    Sources not downloaded yet are left out (the build goes ahead without them).
-    """
-    found: TradeReleases = {}
-    for source_file in (USITC_HTS_CHAPTER_99, *CBP_ENERGY_LISTS):
-        dates = complete_releases(raw_table_folder(source_file.source, source_file.name, root))
-        if dates:
-            found[source_file] = [
-                raw_release_folder(source_file.source, source_file.name, day, root) for day in dates
-            ]
-    return found
-
-
-def find_trade_batches(root: Path) -> TradeBatches:
-    """The Federal Register's and the Canada Gazette's batches downloaded so far."""
-    found: TradeBatches = {}
-    for source in (FEDERAL_REGISTER_DOCUMENTS, CANADA_GAZETTE_ISSUES):
-        batches = complete_batches(raw_table_folder(source.name, source.table, root))
-        if batches:
-            found[source] = [raw_batch_folder(source.name, source.table, b, root) for b in batches]
-    return found
-
-
-def trade_staged_transformers(releases: TradeReleases, root: Path) -> list[Transformer]:
-    """A list dataset per tariff schedule release, and one per CBP list release."""
-    staged: list[Transformer] = []
-    for source_file, folders in releases.items():
-        if source_file == USITC_HTS_CHAPTER_99:
-            staged += [StagedHtsChapter99Lists(folder, root) for folder in folders]
-        else:
-            staged += [StagedCbpEnergyList(source_file, folder) for folder in folders]
-    return staged
-
-
-def trade_model_transformers(releases: TradeReleases, batches: TradeBatches) -> list[Transformer]:
-    """The trade model datasets for the sources that have been downloaded."""
-    model: list[Transformer] = []
-    if USITC_HTS_CHAPTER_99 in releases:
-        model.append(HtsListCodes())
-    cbp = [source_file.name for source_file in releases if source_file in CBP_ENERGY_LISTS]
-    if cbp:
-        model.append(CbpEnergyCodes(cbp))
-    if FEDERAL_REGISTER_DOCUMENTS in batches:
-        model.append(FederalRegisterDocuments(batches[FEDERAL_REGISTER_DOCUMENTS]))
-    if CANADA_GAZETTE_ISSUES in batches:
-        folders = batches[CANADA_GAZETTE_ISSUES]
-        model += [GazetteInstruments(folders), GazetteScheduleItems(folders)]
-    # The tariff tables need every trade source (they join the registry to all of them).
-    every_source = len(cbp) == len(CBP_ENERGY_LISTS) and USITC_HTS_CHAPTER_99 in releases
-    if every_source and FEDERAL_REGISTER_DOCUMENTS in batches and CANADA_GAZETTE_ISSUES in batches:
-        model += [
-            TariffMeasures(),
-            TariffMeasureDocuments(),
-            TariffProductSpells(hts_release_names(releases[USITC_HTS_CHAPTER_99])),
-        ]
-    return model
-
-
-def hts_release_names(folders: list[Path]) -> list[tuple[date, str]]:
-    """Each tariff schedule release's start date and USITC name, from its manifest."""
-    found = []
-    for folder in folders:
-        manifest = json.loads((folder / MANIFEST_FILE_NAME).read_text(encoding="utf-8"))
-        found.append((date.fromisoformat(manifest["release"]), manifest["hts_release"]))
-    return found
 
 
 def build_research(data_root: Path = DATA_ROOT) -> int:
@@ -346,32 +92,12 @@ def build_research(data_root: Path = DATA_ROOT) -> int:
     log_path = start_logging("research-build", build_id, data_root)
     root = research_root(data_root)
     try:
-        releases = find_cimt_releases(root)
-        trade_releases = find_trade_releases(root)
-        trade_batches = find_trade_batches(root)
-        tariff_database = find_tariff_database_releases(root)
-        database_staged, database_model = tariff_database_transformers(tariff_database)
-        statcan_releases = find_statcan_releases(root)
-        statcan_staged, statcan_model = statcan_transformers(statcan_releases)
+        found = find_downloads(RESEARCH, root)
+        staged, model = transformers_for(RESEARCH, found, root)
         run_build(
-            research_staged_transformers(releases)
-            + statcan_staged
-            + trade_staged_transformers(trade_releases, root)
-            + database_staged,
-            research_model_transformers(releases)
-            + statcan_model
-            + trade_model_transformers(trade_releases, trade_batches)
-            + database_model,
-            [
-                *latest_releases(releases),
-                *latest_releases(statcan_releases),
-                *latest_releases(trade_releases),
-                *latest_releases(trade_batches),
-                *[
-                    (usitc_tariff_database_file(year), folders[-1])
-                    for year, folders in tariff_database.items()
-                ],
-            ],
+            staged,
+            model,
+            found.used(),
             build_id,
             data_root=root,
             database_file_name=RESEARCH_DATABASE_FILE_NAME,

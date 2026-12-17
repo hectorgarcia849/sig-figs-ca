@@ -8,7 +8,7 @@ any dataset, not just the ones we have today.
 import duckdb
 import pytest
 
-from public_spend_tracker_pipeline.build.run import model_transformers
+from public_spend_tracker_pipeline.registry import NOTHING_DOWNLOADED, site_models
 from public_spend_tracker_pipeline.release.compare import (
     ADDED,
     IN_BOTH,
@@ -153,9 +153,9 @@ def test_tables_without_a_layout_are_found_with_where_they_are():
     assert tables_without_layout(db, LAYOUTS) == {"build_info": IN_BOTH, "retired": OLD_ONLY}
 
 
-@pytest.mark.parametrize("transformer", model_transformers({}), ids=lambda t: t.name)
+@pytest.mark.parametrize("transformer", site_models(NOTHING_DOWNLOADED), ids=lambda t: t.name)
 def test_every_model_dataset_has_a_layout_whose_labels_name_model_datasets(transformer):
-    model_datasets = {t.name for t in model_transformers({})}
+    model_datasets = {t.name for t in site_models(NOTHING_DOWNLOADED)}
     assert transformer.layout is not None
     assert transformer.layout.keys
     assert set(transformer.layout.labels.values()) <= model_datasets

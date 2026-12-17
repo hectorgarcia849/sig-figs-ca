@@ -30,8 +30,9 @@ Nothing is worked out again: everything comes from what the build recorded.
 
 Some datasets declare no inputs: their rows come from values written in the
 code (for example, the list of parties), or from downloads they read
-themselves. Those downloads are linked with a dashed line (see READS_DOWNLOADS
-below), and the page says so.
+themselves (the download groups their transformer reads, see Transformer.reads,
+and for the site export EXPORT_READS below). Those downloads are linked with a
+dashed line, and the page says so.
 """
 
 from __future__ import annotations
@@ -46,41 +47,29 @@ import subprocess
 from collections import defaultdict
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
-from datetime import date
 from pathlib import Path
 
-from public_spend_tracker_pipeline.build.research import every_research_model_transformer
-from public_spend_tracker_pipeline.build.run import model_transformers
 from public_spend_tracker_pipeline.common.paths import (
     BUILD_MANIFEST_FILE_NAME,
     MANIFEST_FILE_NAME,
     MODEL,
     STAGED,
-    complete_batches,
-    complete_releases,
-    raw_batch_folder,
-    raw_release_folder,
-    raw_table_folder,
     research_root,
     serving_build_folder,
 )
 from public_spend_tracker_pipeline.common.settings import (
-    CANADA_GAZETTE_ISSUES,
     DATA_ROOT,
-    ELECTIONS_FILES,
-    FEDERAL_REGISTER_DOCUMENTS,
     LAND_OUTLINE_FILE,
-    NEWS_SOURCES,
-    PUBLISHED_FILES,
     REPOSITORY_ROOT,
-    RESEARCH_STATCAN_TABLES,
-    STATCAN_TABLES,
-    USITC_TARIFF_DATABASE_FIRST_YEAR,
-    cimt_files,
-    usitc_tariff_database_file,
 )
-from public_spend_tracker_pipeline.extract import statcan
-from public_spend_tracker_pipeline.extract.news import NEWS_TABLE
+from public_spend_tracker_pipeline.registry import (
+    MODELS,
+    NOTHING_DOWNLOADED,
+    RESEARCH,
+    SITE,
+    find_source,
+    group_named,
+)
 from public_spend_tracker_pipeline.release.approve import (
     ApprovalError,
     approved_build,
@@ -94,15 +83,6 @@ from public_spend_tracker_pipeline.release.export import (
     RIDING_FILES,
 )
 from public_spend_tracker_pipeline.transform.base import Transformer
-from public_spend_tracker_pipeline.transform.model_trade_documents import (
-    FederalRegisterDocuments,
-    GazetteInstruments,
-    GazetteScheduleItems,
-)
-from public_spend_tracker_pipeline.transform.staged_cimt import StagedCimtNames, StagedCimtTrade
-from public_spend_tracker_pipeline.transform.staged_elections import staged_elections_transformer
-from public_spend_tracker_pipeline.transform.staged_statcan import StagedStatCanTable
-from public_spend_tracker_pipeline.transform.tariff_database import TariffDatabaseCitations
 
 # The page's file name, in the build's folder.
 LINEAGE_FILE_NAME = "lineage.html"
@@ -112,21 +92,8 @@ RAW = "raw"
 SERVING = "serving"
 EXPORT = "export"
 
-# Downloads read directly by a step that is not a staged dataset: the
-# datasets (or the site export) that read them. Shown as dashed lines.
-# Research downloads are named as the build manifest names them: the Federal
-# Register and Canada Gazette by their table ("documents", "issues").
-READS_DOWNLOADS: dict[str, tuple[str, ...]] = {
-    **{source.name: ("news_items",) for source in NEWS_SOURCES},
-    LAND_OUTLINE_FILE.name: (EXPORT,),
-    FEDERAL_REGISTER_DOCUMENTS.table: (FederalRegisterDocuments.name,),
-    CANADA_GAZETTE_ISSUES.table: (GazetteInstruments.name, GazetteScheduleItems.name),
-    # Only each file's download manifest is read: when it was downloaded, and its fingerprint.
-    **{
-        usitc_tariff_database_file(year).name: (TariffDatabaseCitations.name,)
-        for year in range(USITC_TARIFF_DATABASE_FIRST_YEAR, date.today().year + 1)
-    },
-}
+# Downloads the site export reads directly. Shown as dashed lines.
+EXPORT_READS = (LAND_OUTLINE_FILE.name,)
 
 # Box sizes and gaps on the graph, in pixels.
 BOX_WIDTH = 210
@@ -243,22 +210,26 @@ def read_lineage(
         else:
             node.warnings.append("The build lists no download for this dataset.")
 
-    in_code = every_research_model_transformer() if research else model_transformers({}, {}, {})
+    in_code = MODELS[RESEARCH if research else SITE](NOTHING_DOWNLOADED)
     current_transformers = {t.name: t for t in in_code}
     for dataset in model:
-        node = _model_node(dataset, current_transformers.get(dataset["name"]), code)
+        transformer = current_transformers.get(dataset["name"])
+        # A dataset with no inputs reads its downloads itself: dashed lines from them.
+        reads = [] if dataset["inputs"] else _downloads_read(transformer, nodes)
+        node = _model_node(dataset, transformer, code, reads)
         nodes[node.id] = node
         for input_name in dataset["inputs"]:
             stage = STAGED if input_name in staged_by_name else MODEL
             edges.append((_node_id(stage, input_name), node.id))
+        for source_name in reads:
+            edges.append((_node_id(RAW, source_name), node.id))
+            dashed.add((_node_id(RAW, source_name), node.id))
 
-    for source_name, readers in READS_DOWNLOADS.items():
-        raw_id = _node_id(RAW, source_name)
-        for reader in readers:
-            reader_id = EXPORT if reader == EXPORT else _node_id(MODEL, reader)
-            if raw_id in nodes and (reader == EXPORT or reader_id in nodes):
-                edges.append((raw_id, reader_id))
-                dashed.add((raw_id, reader_id))
+    if not research:
+        for source_name in EXPORT_READS:
+            if _node_id(RAW, source_name) in nodes:
+                edges.append((_node_id(RAW, source_name), EXPORT))
+                dashed.add((_node_id(RAW, source_name), EXPORT))
 
     serving = _serving_node(manifest, code)
     nodes[serving.id] = serving
@@ -288,10 +259,22 @@ def _node_id(kind: str, name: str) -> str:
     return f"{kind}--{name}"
 
 
+def _downloads_read(transformer: Transformer | None, nodes: dict[str, Node]) -> list[str]:
+    """The downloads in this build that a model dataset's transformer reads itself."""
+    if transformer is None:
+        return []
+    return [
+        source.name
+        for group in transformer.reads
+        for source in group_named(group).sources
+        if _node_id(RAW, source.name) in nodes
+    ]
+
+
 def _raw_node(source: dict, staged_releases: list[dict], data_root: Path) -> Node:
     """A download: where it comes from, and every release the build used."""
     name = source["table_name"]
-    found = _find_source(name)
+    found = find_source(name)
     releases = sorted({entry["release"] for entry in staged_releases}) or [source["release"]]
     node = Node(
         id=_node_id(RAW, name),
@@ -302,7 +285,7 @@ def _raw_node(source: dict, staged_releases: list[dict], data_root: Path) -> Nod
     )
     node.facts.append(("Source ID", source["source_id"]))
     if found is not None:
-        kind, item = found
+        item = found[1].item
         node.description = getattr(item, "purpose", "")
         title = getattr(item, "title_en", "")
         if title:
@@ -338,23 +321,6 @@ def _raw_node(source: dict, staged_releases: list[dict], data_root: Path) -> Nod
     return node
 
 
-def _find_source(name: str) -> tuple[str, object] | None:
-    """Which kind of source a download is, and its entry in settings."""
-    for table in (*STATCAN_TABLES, *RESEARCH_STATCAN_TABLES):
-        if table.name == name:
-            return statcan.SOURCE_NAME, table
-    for source_file in PUBLISHED_FILES:
-        if source_file.name == name:
-            return source_file.source, source_file
-    for source in NEWS_SOURCES:
-        if source.name == name:
-            return NEWS_TABLE, source
-    for source_file in cimt_files():
-        if source_file.name == name:
-            return source_file.source, source_file
-    return None
-
-
 def _download_manifest(name: str, release: str, data_root: Path) -> dict | None:
     """The download manifest of one release of a source, if it is on this computer."""
     folder = _release_folder(name, release, data_root)
@@ -364,32 +330,14 @@ def _download_manifest(name: str, release: str, data_root: Path) -> dict | None:
 
 
 def _release_folder(name: str, release: str, data_root: Path) -> Path | None:
-    """The folder of one release (or news batch) of a source."""
-    found = _find_source(name)
+    """The folder of one release (or batch) of a source."""
+    found = find_source(name)
     if found is None:
         return None
-    kind, item = found
-    if kind == NEWS_TABLE:
-        return raw_batch_folder(item.name, NEWS_TABLE, release, data_root)
-    table = item.product_id if kind == statcan.SOURCE_NAME else item.name
     try:
-        return raw_release_folder(kind, table, date.fromisoformat(release), data_root)
+        return found[1].download_folder(release, data_root)
     except ValueError:
         return None
-
-
-def _latest_release_folder(name: str, data_root: Path) -> Path | None:
-    """The newest complete download of a source on this computer, if any."""
-    found = _find_source(name)
-    if found is None:
-        return None
-    kind, item = found
-    if kind == NEWS_TABLE:
-        batches = complete_batches(raw_table_folder(item.name, NEWS_TABLE, data_root))
-        return raw_batch_folder(item.name, NEWS_TABLE, batches[-1], data_root) if batches else None
-    table = item.product_id if kind == statcan.SOURCE_NAME else item.name
-    releases = complete_releases(raw_table_folder(kind, table, data_root))
-    return raw_release_folder(kind, table, releases[-1], data_root) if releases else None
 
 
 def _staged_node(
@@ -417,32 +365,32 @@ def _staged_node(
         node.checks.extend({**check, "release": entry["release"]} for check in entry["checks"])
     if source != name:
         node.facts.append(("Read from the download", source))
-    transformer_class = _staged_class(name, data_root, source)
+    transformer_class = _staged_class(name, data_root, source, newest["release"])
     if transformer_class is not None:
         node.code.append(code.class_block(transformer_class))
     return node
 
 
-def _staged_class(name: str, data_root: Path, source: str) -> type[Transformer] | None:
-    """The class that stages a source, found the way the build finds it."""
-    if any(source_file.name == source for source_file in cimt_files()):
-        return StagedCimtTrade if source == name else StagedCimtNames
-    if any(table.name == name for table in (*STATCAN_TABLES, *RESEARCH_STATCAN_TABLES)):
-        return StagedStatCanTable
-    for source_file in ELECTIONS_FILES:
-        if source_file.name == name:
-            folder = _latest_release_folder(name, data_root)
-            if folder is None:
-                return None
-            try:
-                return type(staged_elections_transformer(source_file, folder))
-            except (OSError, ValueError, KeyError):
-                return None
-    return None
+def _staged_class(
+    name: str, data_root: Path, source: str, release: str | None
+) -> type[Transformer] | None:
+    """The class that stages a dataset: the one its source's group makes for that release."""
+    found = find_source(source)
+    folder = _release_folder(source, release or "", data_root)
+    if found is None or folder is None:
+        return None
+    group, download = found
+    try:
+        staged = group.staged({download: [folder]}, data_root)
+    except (OSError, ValueError, KeyError):
+        return None
+    return next((type(t) for t in staged if t.name == name), None)
 
 
-def _model_node(dataset: dict, transformer: Transformer | None, code: CodeReader) -> Node:
-    """A model dataset: its inputs, layout, checks and code."""
+def _model_node(
+    dataset: dict, transformer: Transformer | None, code: CodeReader, reads: list[str]
+) -> Node:
+    """A model dataset: its inputs, layout, checks and code. reads: downloads it reads itself."""
     name = dataset["name"]
     node = Node(
         id=_node_id(MODEL, name),
@@ -456,7 +404,6 @@ def _model_node(dataset: dict, transformer: Transformer | None, code: CodeReader
     node.facts.append(("SHA-256", _short_hash(dataset["sha256"])))
     node.checks = list(dataset["checks"])
     if not dataset["inputs"]:
-        reads = [source for source, readers in READS_DOWNLOADS.items() if name in readers]
         if reads:
             named = ", ".join(reads) if len(reads) <= 3 else f"{reads[0]} to {reads[-1]}"
             node.warnings.append(

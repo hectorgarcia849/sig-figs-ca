@@ -39,6 +39,7 @@ from pathlib import Path
 import duckdb
 
 from public_spend_tracker_pipeline.common.paths import MANIFEST_FILE_NAME, MODEL, STAGED
+from public_spend_tracker_pipeline.common.settings import USITC_TARIFF_DATABASE_SOURCE
 from public_spend_tracker_pipeline.transform.base import (
     CheckResult,
     Layout,
@@ -202,6 +203,7 @@ class TariffBaseRates(Transformer):
     name = "tariff_base_rates"
     description = "Normal (MFN) and USMCA tariff rates by 8-digit HTS line and date, 2012 on"
     stage = MODEL
+    reads = (USITC_TARIFF_DATABASE_SOURCE,)
     layout = Layout(
         keys=("year", "hts8", "begin_effect_date", "end_effective_date", "mfn_text_rate"),
         tracked=("mfn_ad_valorem_pct",)
@@ -245,6 +247,7 @@ class TariffDatabaseCitations(Transformer):
     name = "tariff_database_citations"
     description = "How to cite each year's USITC tariff database file, with its download date"
     stage = MODEL
+    reads = (USITC_TARIFF_DATABASE_SOURCE,)
     layout = Layout(
         keys=("year",),
         tracked=("accessed_on", "publisher_file_date", "file_name", "sha256", "citation"),

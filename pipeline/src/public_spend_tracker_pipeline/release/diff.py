@@ -52,7 +52,6 @@ from pathlib import Path
 
 import duckdb
 
-from public_spend_tracker_pipeline.build.run import model_transformers
 from public_spend_tracker_pipeline.common.logs import start_logging, stop_logging
 from public_spend_tracker_pipeline.common.paths import (
     BUILD_MANIFEST_FILE_NAME,
@@ -65,6 +64,7 @@ from public_spend_tracker_pipeline.common.settings import (
     NEWS_PAGE_ATTEMPTS,
     NEWS_RECENT_DAYS,
 )
+from public_spend_tracker_pipeline.registry import NOTHING_DOWNLOADED, site_models
 from public_spend_tracker_pipeline.release.approve import (
     ApprovalError,
     approved_build,
@@ -215,7 +215,7 @@ class Comparison:
 
 def layouts() -> list[tuple[str, Layout]]:
     """Every model dataset's name and layout, in the order the build lists them."""
-    return [(transformer.name, transformer.layout) for transformer in model_transformers({})]
+    return [(model.name, model.layout) for model in site_models(NOTHING_DOWNLOADED)]
 
 
 def compare_builds(

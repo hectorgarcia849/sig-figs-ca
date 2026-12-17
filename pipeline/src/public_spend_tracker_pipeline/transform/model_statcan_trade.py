@@ -346,18 +346,6 @@ class ProvincialTradeMonthly(Transformer):
         )
 
 
-def statcan_trade_model_transformers(staged_names: set[str] | None = None) -> list[Transformer]:
-    """The model transformers whose staged table was downloaded (all, if not given)."""
-    model: list[Transformer] = [
-        PartnerTradeMonthly(),
-        ServicesTradeAnnual(),
-        ProvincialTradeMonthly(),
-    ]
-    if staged_names is None:
-        return model
-    return [t for t in model if set(t.inputs) <= staged_names]
-
-
 # --- Shared SQL ---------------------------------------------------------------
 
 

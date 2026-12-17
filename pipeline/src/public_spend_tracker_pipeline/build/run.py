@@ -7,8 +7,8 @@ Run it from the repository root with:
 One build:
 
     1. Starts a log and takes an ID from the current time, e.g. 20261115-153000.
-    2. Finds every complete download of every Statistics Canada table and
-       other published file, and every complete batch of every news source.
+    2. Finds every complete download of every source the registry lists for
+       the site (registry.py): releases of tables and files, batches of news.
     3. Staged step: turns every downloaded release into a staged dataset and
        checks it. Results go to a temporary work folder for now.
     4. Model step: runs the model transformers in the order their inputs need.
@@ -34,7 +34,6 @@ and releasing a build is a separate step.
 
 from __future__ import annotations
 
-import hashlib
 import json
 import logging
 import os
@@ -62,64 +61,32 @@ from public_spend_tracker_pipeline.common.logs import (
 from public_spend_tracker_pipeline.common.paths import (
     BUILD_MANIFEST_FILE_NAME,
     DATABASE_FILE_NAME,
-    MANIFEST_FILE_NAME,
     build_work_folder,
-    complete_batches,
-    complete_releases,
     model_file,
     new_build_id,
-    raw_batch_folder,
-    raw_release_folder,
-    raw_table_folder,
     serving_build_folder,
     staged_file,
 )
-from public_spend_tracker_pipeline.common.settings import (
-    DATA_ROOT,
-    ELECTIONS_FILES,
-    NEWS_SOURCES,
-    PUBLISHED_FILES,
-    REPOSITORY_ROOT,
-    STATCAN_TABLES,
-    DocumentSource,
-    NewsSource,
-    PublishedFile,
-    StatCanTable,
+from public_spend_tracker_pipeline.common.settings import DATA_ROOT, REPOSITORY_ROOT
+from public_spend_tracker_pipeline.extract.files import file_sha256
+from public_spend_tracker_pipeline.registry import (
+    DOWNLOAD_COMMANDS,
+    MODELS,
+    RESEARCH,
+    SITE,
+    Downloads,
+    Source,
+    groups_of,
 )
-from public_spend_tracker_pipeline.extract import statcan
-from public_spend_tracker_pipeline.extract.news import NEWS_TABLE
 from public_spend_tracker_pipeline.transform.base import (
     CheckResult,
     Transformer,
     layout_matches,
     sql_text,
 )
-from public_spend_tracker_pipeline.transform.model_context import Context
-from public_spend_tracker_pipeline.transform.model_elections import (
-    ElectionCandidates,
-    ElectionDistricts,
-    Elections,
-    Parties,
-    Ridings,
-)
-from public_spend_tracker_pipeline.transform.model_news import NewsItems
-from public_spend_tracker_pipeline.transform.model_reference import Functions, Jurisdictions
-from public_spend_tracker_pipeline.transform.model_sources import Sources
-from public_spend_tracker_pipeline.transform.model_spending import MunicipalTransfers, Spending
-from public_spend_tracker_pipeline.transform.staged_elections import (
-    staged_elections_transformer,
-)
-from public_spend_tracker_pipeline.transform.staged_statcan import (
-    SourceChangedError,
-    StagedStatCanTable,
-)
-from public_spend_tracker_pipeline.transform.statcan_sql import source_id
+from public_spend_tracker_pipeline.transform.staged_statcan import SourceChangedError
 
 log = logging.getLogger(__name__)
-
-# Files are fingerprinted in pieces of this size, so large files never need to
-# fit in memory at once.
-FINGERPRINT_CHUNK_BYTES = 1024 * 1024
 
 # The name the database file is known by while the build writes to it, and
 # DuckDB's name for the in-memory database the build works in.
@@ -131,13 +98,8 @@ IN_MEMORY_DATABASE = "memory"
 WORK_DATABASE_FILE_NAME = "model-work.duckdb"
 
 
-# Each source table or file, and the folders of its downloaded releases, oldest first.
-StatCanReleases = dict[StatCanTable, list[Path]]
-PublishedReleases = dict[PublishedFile, list[Path]]
-# Each news source, and the folders of its download batches, oldest first.
-NewsBatches = dict[NewsSource, list[Path]]
 # A source and the folder of the release or batch a build used.
-UsedSource = tuple[StatCanTable | PublishedFile | NewsSource | DocumentSource, Path]
+UsedSource = tuple[Source, Path]
 
 
 class BuildError(Exception):
@@ -190,105 +152,81 @@ class Build:
 # --- What to build ----------------------------------------------------------
 
 
-def find_releases(data_root: Path = DATA_ROOT) -> StatCanReleases:
-    """Every complete download of every Statistics Canada table. Stops if a table has none."""
-    return {
-        table: _release_folders(statcan.SOURCE_NAME, table.product_id, table.name, data_root)
-        for table in STATCAN_TABLES
-    }
+def find_downloads(build: str, data_root: Path, only: Sequence[str] | None = None) -> Downloads:
+    """Every complete download of every source of a build (see registry.py), oldest first.
 
-
-def find_published_releases(data_root: Path = DATA_ROOT) -> PublishedReleases:
-    """Every complete download of every other published file. Stops if a file has none."""
-    return {
-        source_file: _release_folders(
-            source_file.source, source_file.name, source_file.name, data_root
-        )
-        for source_file in PUBLISHED_FILES
-    }
-
-
-def find_news_batches(data_root: Path = DATA_ROOT) -> NewsBatches:
-    """Every complete batch of every news source. Stops if a source has none."""
-    batches = {}
-    for source in NEWS_SOURCES:
-        table_folder = raw_table_folder(source.name, NEWS_TABLE, data_root)
-        batch_ids = complete_batches(table_folder)
-        if not batch_ids:
-            raise BuildError(
-                f"No complete download of {source.name} news in {table_folder}. "
-                'Run "pst extract --news" first.'
-            )
-        batches[source] = [
-            raw_batch_folder(source.name, NEWS_TABLE, batch_id, data_root) for batch_id in batch_ids
-        ]
-    return batches
-
-
-def _release_folders(source: str, table: str, name: str, data_root: Path) -> list[Path]:
-    """The folders of a table's complete downloads, oldest first. Stops if there are none."""
-    table_folder = raw_table_folder(source, table, data_root)
-    dates = complete_releases(table_folder)
-    if not dates:
-        label = name if table == name else f"{table} {name}"
-        raise BuildError(
-            f"No complete download of {source} {label} in {table_folder}. Run extract first."
-        )
-    return [raw_release_folder(source, table, release, data_root) for release in dates]
-
-
-def latest_releases[T](releases: dict[T, list[Path]]) -> list[tuple[T, Path]]:
-    """Each table or file with the folder of its newest release."""
-    return [(table, folders[-1]) for table, folders in releases.items()]
-
-
-def staged_transformers(
-    releases: StatCanReleases, published_releases: PublishedReleases | None = None
-) -> list[Transformer]:
-    """One staged transformer for every downloaded release of every table and file.
-
-    Only Elections Canada's files are staged; the land outline is used as it
-    is, by the export (release/riding_map.py).
+    Stops if a source the build must have was never downloaded. only limits
+    the search to these groups, for building one part of a build.
     """
-    return [
-        *(
-            StagedStatCanTable(table, folder)
-            for table, folders in releases.items()
-            for folder in folders
-        ),
-        *(
-            staged_elections_transformer(source_file, folder)
-            for source_file, folders in (published_releases or {}).items()
-            if source_file in ELECTIONS_FILES
-            for folder in folders
-        ),
+    found: dict[str, dict[Source, list[Path]]] = {}
+    incomplete: set[str] = set()
+    for group in groups_of(build):
+        if only is not None and group.name not in only:
+            continue
+        of_group = {source: source.downloads(data_root) for source in group.sources}
+        missing = [
+            source for source, folders in of_group.items() if source.required and not folders
+        ]
+        if missing and group.required:
+            command = DOWNLOAD_COMMANDS[build] + (" --news" if group.on_request else "")
+            raise BuildError(
+                f"No complete download of {missing[0].name} in "
+                f'{missing[0].table_path(data_root)}. Run "{command}" first.'
+            )
+        if missing and any(of_group.values()):
+            incomplete.add(group.name)
+            log.warning(f"{group.name}: not downloaded: {', '.join(s.name for s in missing)}")
+        found[group.name] = {source: folders for source, folders in of_group.items() if folders}
+    return Downloads(found, frozenset(incomplete))
+
+
+def transformers_for(
+    build: str, found: Downloads, data_root: Path
+) -> tuple[list[Transformer], list[Transformer]]:
+    """The staged datasets the downloads make, and the model datasets to build from them.
+
+    The research build leaves out any model dataset whose needs were not
+    downloaded. The site's build needs them all: a missing one stops it.
+    """
+    staged = [
+        transformer
+        for group in groups_of(build)
+        if group.name in found.found
+        for transformer in group.staged(found.of(group.name), data_root)
     ]
+    model = MODELS[build](found)
+    if build == RESEARCH:
+        model = models_with_needs_met(staged, model, found)
+    return staged, model
 
 
-def model_transformers(
-    releases: StatCanReleases,
-    published_releases: PublishedReleases | None = None,
-    news_batches: NewsBatches | None = None,
+def models_with_needs_met(
+    staged: Sequence[Transformer], model: Sequence[Transformer], found: Downloads
 ) -> list[Transformer]:
-    """The model transformers. The runner works out the order they run in."""
-    return [
-        Jurisdictions(),
-        Functions(),
-        Spending(),
-        MunicipalTransfers(),
-        Context(),
-        Elections(),
-        Ridings(),
-        Parties(),
-        ElectionDistricts(),
-        ElectionCandidates(),
-        NewsItems(list((news_batches or {}).items())),
-        Sources(
-            latest_releases(releases),
-            latest_releases(published_releases or {}),
-            latest_releases(news_batches or {}),
-        ),
+    """The model datasets that can be built: the download groups they read have
+    downloads, the ones they need are complete, and every input is a staged
+    dataset or another model dataset that can be built.
+
+    Logs each one left out. The order of model is kept.
+    """
+    available = {transformer.name for transformer in staged}
+    waiting = [
+        t
+        for t in model
+        if all(found.has(group) for group in t.reads)
+        and all(found.complete(group) for group in t.needs)
     ]
+    kept: set[str] = set()
+    progress = True
+    while progress:
+        ready = [t for t in waiting if t.name not in kept and set(t.inputs) <= available]
+        kept.update(t.name for t in ready)
+        available.update(t.name for t in ready)
+        progress = bool(ready)
+    for transformer in model:
+        if transformer.name not in kept:
+            log.info(f"{transformer.name}: left out, what it needs has not been downloaded")
+    return [transformer for transformer in model if transformer.name in kept]
 
 
 # --- Running a build --------------------------------------------------------
@@ -543,15 +481,6 @@ def _record_file(record: DatasetRecord, path: Path, data_root: Path) -> None:
     record.sha256 = file_sha256(path)
 
 
-def file_sha256(path: Path) -> str:
-    """A fingerprint of a file's contents: it changes if even one byte changes."""
-    fingerprint = hashlib.sha256()
-    with open(path, "rb") as file:
-        while chunk := file.read(FINGERPRINT_CHUNK_BYTES):
-            fingerprint.update(chunk)
-    return fingerprint.hexdigest()
-
-
 # --- The build manifest -----------------------------------------------------
 
 
@@ -570,7 +499,7 @@ def _write_build_manifest(
         "duration_seconds": round(time.monotonic() - build.started_clock, 1),
         "code": _code_version(),
         "versions": {"python": platform.python_version(), "duckdb": duckdb.__version__},
-        "sources": [_source_entry(table, folder) for table, folder in sources],
+        "sources": [source.manifest_entry(folder) for source, folder in sources],
         "datasets": [_dataset_entry(record) for record in build.staged + build.model],
         "database": {
             "file": database.relative_to(build.data_root).as_posix(),
@@ -595,47 +524,6 @@ def _serving_entry(build: Build, serving: Serving | None) -> dict | None:
         "checks": [
             {"name": check.name, "passed": check.passed, "detail": check.detail}
             for check in build.serving_checks
-        ],
-    }
-
-
-def _source_entry(
-    table: StatCanTable | PublishedFile | NewsSource | DocumentSource, release_folder: Path
-) -> dict:
-    """One source table, file or news source in the build manifest, from its download manifest.
-
-    For a news source, the release is its newest batch, and the file listed is
-    that batch's manifest (which lists every page's fingerprint).
-    """
-    manifest_file = release_folder / MANIFEST_FILE_NAME
-    download = json.loads(manifest_file.read_text(encoding="utf-8"))
-    if isinstance(table, NewsSource | DocumentSource):
-        languages = table.languages if isinstance(table, NewsSource) else ("en",)
-        return {
-            "source_id": table.name,
-            "table_name": table.name if isinstance(table, NewsSource) else table.table,
-            "release": download["batch"],
-            "fetched_at": download["fetched_at"],
-            "files": [
-                {
-                    "name": MANIFEST_FILE_NAME,
-                    "language": ",".join(languages),
-                    "sha256": file_sha256(manifest_file),
-                }
-            ],
-        }
-    if isinstance(table, PublishedFile):
-        identifier, release = table.source_id, download["release"]
-    else:
-        identifier, release = source_id(table.name), download["release_time"][:10]
-    return {
-        "source_id": identifier,
-        "table_name": table.name,
-        "release": release,
-        "fetched_at": download["fetched_at"],
-        "files": [
-            {"name": file["name"], "language": file["language"], "sha256": file["sha256"]}
-            for file in download["files"]
         ],
     }
 
@@ -697,21 +585,9 @@ def build_everything(data_root: Path = DATA_ROOT) -> int:
     build_id = new_build_id()
     log_path = start_logging("build", build_id, data_root)
     try:
-        releases = find_releases(data_root)
-        published_releases = find_published_releases(data_root)
-        news_batches = find_news_batches(data_root)
-        run_build(
-            staged_transformers(releases, published_releases),
-            model_transformers(releases, published_releases, news_batches),
-            [
-                *latest_releases(releases),
-                *latest_releases(published_releases),
-                *latest_releases(news_batches),
-            ],
-            build_id,
-            data_root=data_root,
-            serving=Serving(),
-        )
+        found = find_downloads(SITE, data_root)
+        staged, model = transformers_for(SITE, found, data_root)
+        run_build(staged, model, found.used(), build_id, data_root=data_root, serving=Serving())
     except BuildError as error:
         log.error(f"Build {build_id} stopped: {error}")
         log.error(f"Nothing was saved. Log: {log_path}")

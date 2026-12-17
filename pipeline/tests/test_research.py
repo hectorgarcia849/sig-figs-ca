@@ -14,12 +14,8 @@ import duckdb
 import httpx
 import pytest
 from fakes import fake_release, read_json
+from fakes import research_build as build_research_from
 
-from public_spend_tracker_pipeline.build.research import (
-    research_model_transformers,
-    research_staged_transformers,
-)
-from public_spend_tracker_pipeline.build.run import run_build
 from public_spend_tracker_pipeline.common.paths import (
     BUILD_MANIFEST_FILE_NAME,
     RESEARCH_DATABASE_FILE_NAME,
@@ -28,12 +24,14 @@ from public_spend_tracker_pipeline.common.paths import (
 )
 from public_spend_tracker_pipeline.common.settings import (
     CIMT_FLOWS,
+    CIMT_SOURCE,
     DOMESTIC_EXPORTS,
     IMPORTS,
     cimt_file,
 )
 from public_spend_tracker_pipeline.extract.cimt import extract_cimt_file
 from public_spend_tracker_pipeline.extract.files import ZIP_SIGNATURE
+from public_spend_tracker_pipeline.registry import Downloads, file_source
 from public_spend_tracker_pipeline.release.lineage import read_lineage
 from public_spend_tracker_pipeline.transform.staged_cimt import (
     TRADE_HEADER,
@@ -291,16 +289,8 @@ def test_overlapping_names_fail_a_check(tmp_path):
 def research_build(tmp_path):
     """A complete research build of the made-up files, and its database."""
     releases = made_up_releases(tmp_path)
-    folder = run_build(
-        research_staged_transformers(releases),
-        research_model_transformers(releases),
-        [(source_file, folders[-1]) for source_file, folders in releases.items()],
-        BUILD_ID,
-        data_root=tmp_path,
-        database_file_name=RESEARCH_DATABASE_FILE_NAME,
-        work_on_disk=True,
-    )
-    db = duckdb.connect(str(folder / RESEARCH_DATABASE_FILE_NAME), read_only=True)
+    found = Downloads({CIMT_SOURCE: {file_source(f): folders for f, folders in releases.items()}})
+    db = build_research_from(tmp_path, BUILD_ID, found=found)
     yield tmp_path, db
     db.close()
 

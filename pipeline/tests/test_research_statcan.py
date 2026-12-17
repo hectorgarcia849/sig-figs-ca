@@ -6,31 +6,25 @@ English zip holding the table's CSV, and a manifest), with a handful of rows.
 
 from datetime import date
 
-import duckdb
 import httpx
 import pytest
-from fakes import fake_statcan_release, read_json
+from fakes import fake_statcan_release, read_json, research_build
 
-from public_spend_tracker_pipeline.build.research import (
-    find_statcan_releases,
-    statcan_transformers,
-)
-from public_spend_tracker_pipeline.build.run import BuildError, latest_releases, run_build
+from public_spend_tracker_pipeline.build.run import BuildError
 from public_spend_tracker_pipeline.common.paths import (
     BUILD_MANIFEST_FILE_NAME,
     MANIFEST_FILE_NAME,
-    RESEARCH_DATABASE_FILE_NAME,
     raw_table_folder,
     serving_build_folder,
 )
 from public_spend_tracker_pipeline.common.settings import (
-    RESEARCH_SOURCES,
     RESEARCH_STATCAN_TABLES,
     STATCAN_RESEARCH_SOURCE,
 )
 from public_spend_tracker_pipeline.extract import statcan
 from public_spend_tracker_pipeline.extract.files import ZIP_SIGNATURE
 from public_spend_tracker_pipeline.extract.research import _run_source
+from public_spend_tracker_pipeline.registry import RESEARCH, group_names
 from public_spend_tracker_pipeline.release.lineage import read_lineage
 
 TRADE, SERVICES, PROVINCIAL = RESEARCH_STATCAN_TABLES
@@ -138,17 +132,7 @@ def write_release(root, table, header, rows, release=RELEASE):
 
 def build(root):
     """Run the research build's Statistics Canada part on whatever is stored in root."""
-    releases = find_statcan_releases(root)
-    staged, model = statcan_transformers(releases)
-    folder = run_build(
-        staged,
-        model,
-        latest_releases(releases),
-        BUILD_ID,
-        data_root=root,
-        database_file_name=RESEARCH_DATABASE_FILE_NAME,
-    )
-    return duckdb.connect(str(folder / RESEARCH_DATABASE_FILE_NAME), read_only=True)
+    return research_build(root, BUILD_ID, groups=(STATCAN_RESEARCH_SOURCE,))
 
 
 # --- Downloading ----------------------------------------------------------------
@@ -169,7 +153,7 @@ def test_research_extract_downloads_both_tables_into_the_research_folder(tmp_pat
             return httpx.Response(200, json={"status": "SUCCESS", "object": url})
         return httpx.Response(200, content=ZIP_SIGNATURE + b"zip")
 
-    assert STATCAN_RESEARCH_SOURCE in RESEARCH_SOURCES
+    assert STATCAN_RESEARCH_SOURCE in group_names(RESEARCH)
     with httpx.Client(transport=httpx.MockTransport(answer)) as client:
         results = _run_source(client, STATCAN_RESEARCH_SOURCE, tmp_path, "run")
 

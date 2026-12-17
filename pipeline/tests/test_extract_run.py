@@ -1,7 +1,7 @@
 """Tests for "pst extract": which failures stop "pst update" from building.
 
-The extractors are replaced by stand-ins that report a result without going
-online.
+The extractors the registry calls are replaced by stand-ins that report a
+result without going online.
 """
 
 import contextlib
@@ -9,6 +9,7 @@ import logging
 
 import pytest
 
+from public_spend_tracker_pipeline import registry
 from public_spend_tracker_pipeline.extract import run as extract_run
 from public_spend_tracker_pipeline.extract.files import ExtractResult
 from public_spend_tracker_pipeline.extract.run import FAILURE, SUCCESS, run_extract
@@ -25,7 +26,7 @@ def stand_ins(monkeypatch):
     monkeypatch.setattr(extract_run, "open_client", contextlib.nullcontext)
     for module in ("statcan", "published", "news"):
         monkeypatch.setattr(
-            getattr(extract_run, module),
+            getattr(registry, module),
             "extract_all",
             lambda *args, module=module, **options: results[module],
         )

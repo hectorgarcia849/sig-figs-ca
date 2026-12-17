@@ -1076,10 +1076,3 @@ def usitc_tariff_database_file(year: int) -> PublishedFile:
         licence_url=US_PUBLIC_DOMAIN_URL,
         language=ENGLISH,
     )
-
-
-# The research sources "pst research-extract --only" can pick from.
-RESEARCH_SOURCES: tuple[str, ...] = (
-    CIMT_SOURCE, STATCAN_RESEARCH_SOURCE, FEDERAL_REGISTER_SOURCE, CANADA_GAZETTE_SOURCE,
-    USITC_HTS_SOURCE, CBP_SOURCE, USITC_TARIFF_DATABASE_SOURCE,
-)  # fmt: skip

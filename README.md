@@ -250,6 +250,7 @@ schema/serving.sql           the measure views: the contract with the API and si
 pipeline/                    the data pipeline (Python package)
   src/public_spend_tracker_pipeline/
     cli.py                   the pst command: extract, build, update, status, approve, export
+    registry.py              every source we download, its downloader, and what each build makes of it
     common/settings.py       tables and governments we use, folders, connection settings
     common/paths.py          where every data file lives
     common/logs.py           logging to the screen and a log file per run

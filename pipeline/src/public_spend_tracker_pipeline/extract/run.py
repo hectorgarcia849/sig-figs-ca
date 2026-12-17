@@ -1,6 +1,7 @@
 """Download new releases from every source: what "pst extract" runs.
 
-Runs each source's extractor in turn with one connection and one log file. A
+Runs the downloader of each of the site's source groups (registry.py) in
+turn, with one connection and one log file. A
 failure in one source does not stop the others, but makes the whole run count
 as failed, so "pst update" will not build from data that may be out of date.
 
@@ -24,8 +25,9 @@ from public_spend_tracker_pipeline.common.http_client import open_client
 from public_spend_tracker_pipeline.common.logs import start_logging, stop_logging
 from public_spend_tracker_pipeline.common.paths import new_build_id
 from public_spend_tracker_pipeline.common.settings import DATA_ROOT
-from public_spend_tracker_pipeline.extract import news, published, statcan
+from public_spend_tracker_pipeline.extract import news
 from public_spend_tracker_pipeline.extract.files import ExtractResult
+from public_spend_tracker_pipeline.registry import SITE, DownloadOptions, groups_of
 
 log = logging.getLogger(__name__)
 
@@ -39,14 +41,20 @@ def run_extract(data_root: Path = DATA_ROOT, news_too: bool = False) -> int:
     news_too  Also do the weekly news download. Incomplete news is logged as
               a warning and does not make the run fail.
     """
-    log_path = start_logging("extract", new_build_id(), data_root)
+    run_id = new_build_id()
+    log_path = start_logging("extract", run_id, data_root)
+    results: list[ExtractResult] = []
+    news_results: list[ExtractResult] = []
     try:
         with open_client() as client:
-            results = statcan.extract_all(client, data_root=data_root)
-            results += published.extract_all(client, data_root=data_root)
-            news_results = (
-                news.extract_all(client, data_root=data_root, weekly=True) if news_too else []
-            )
+            for group in groups_of(SITE):
+                if group.on_request and not news_too:
+                    continue
+                group_results = group.download(client, data_root, DownloadOptions(run_id))
+                if group.on_request:
+                    news_results += group_results
+                else:
+                    results += group_results
         _warn_about_incomplete_news(news_results)
         return _report(results, log_path)
     finally:

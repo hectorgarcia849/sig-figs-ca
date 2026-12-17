@@ -30,15 +30,18 @@ from pathlib import Path
 
 import duckdb
 
+from public_spend_tracker_pipeline.build.run import find_downloads, run_build, transformers_for
 from public_spend_tracker_pipeline.common.paths import (
     BUILD_MANIFEST_FILE_NAME,
     DATABASE_FILE_NAME,
     MANIFEST_FILE_NAME,
+    RESEARCH_DATABASE_FILE_NAME,
     raw_batch_folder,
     raw_release_folder,
     serving_build_folder,
 )
 from public_spend_tracker_pipeline.common.settings import ENGLISH, FRENCH, StatCanTable
+from public_spend_tracker_pipeline.registry import RESEARCH, Downloads
 from public_spend_tracker_pipeline.transform.base import sql_table
 
 # The invisible marker Statistics Canada puts at the start of each CSV file.
@@ -210,6 +213,31 @@ def fake_build(
     if manifest is not None:
         write_json(folder / BUILD_MANIFEST_FILE_NAME, manifest)
     return folder
+
+
+def research_build(
+    root: Path,
+    build_id: str,
+    groups: Sequence[str] | None = None,
+    found: Downloads | None = None,
+) -> duckdb.DuckDBPyConnection:
+    """Run the research build on what is stored in root; returns its database, read-only.
+
+    groups    the download groups to look for (default: all of them)
+    found     what to build from, instead of looking in root
+    """
+    found = found or find_downloads(RESEARCH, root, only=groups)
+    staged, model = transformers_for(RESEARCH, found, root)
+    folder = run_build(
+        staged,
+        model,
+        found.used(),
+        build_id,
+        data_root=root,
+        database_file_name=RESEARCH_DATABASE_FILE_NAME,
+        work_on_disk=True,
+    )
+    return duckdb.connect(str(folder / RESEARCH_DATABASE_FILE_NAME), read_only=True)
 
 
 def create_table(

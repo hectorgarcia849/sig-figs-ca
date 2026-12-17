@@ -99,6 +99,18 @@ class ExtractResult:
         return f"{self.label}: FAILED - {self.message}"
 
 
+def file_sha256(path: Path) -> str:
+    """A fingerprint of a file's contents: it changes if even one byte changes.
+
+    Read in pieces, so large files never need to fit in memory at once.
+    """
+    fingerprint = hashlib.sha256()
+    with open(path, "rb") as file:
+        while chunk := file.read(DOWNLOAD_CHUNK_BYTES):
+            fingerprint.update(chunk)
+    return fingerprint.hexdigest()
+
+
 def save_download(
     response: httpx.Response,
     path: Path,

@@ -40,7 +40,7 @@ import duckdb
 
 from public_spend_tracker_pipeline.common.paths import MODEL
 from public_spend_tracker_pipeline.common.settings import NewsSource
-from public_spend_tracker_pipeline.extract.news import stored_articles, with_pages
+from public_spend_tracker_pipeline.extract.news import NEWS_TABLE, stored_articles, with_pages
 from public_spend_tracker_pipeline.transform.base import (
     CheckResult,
     Layout,
@@ -88,6 +88,7 @@ class NewsItems(Transformer):
     name = "news_items"
     description = "News articles as citations: title, date, department, type and link"
     stage = MODEL
+    reads = (NEWS_TABLE,)
     # The batch changes whenever a list names an article again; nothing else does.
     layout = Layout(
         keys=("link",),

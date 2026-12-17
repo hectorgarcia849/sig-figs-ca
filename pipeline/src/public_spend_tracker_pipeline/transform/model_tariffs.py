@@ -36,6 +36,12 @@ from datetime import date, timedelta
 import duckdb
 
 from public_spend_tracker_pipeline.common.paths import MODEL
+from public_spend_tracker_pipeline.common.settings import (
+    CANADA_GAZETTE_SOURCE,
+    CBP_SOURCE,
+    FEDERAL_REGISTER_SOURCE,
+    USITC_HTS_SOURCE,
+)
 from public_spend_tracker_pipeline.common.tariff_measures import (
     ALL,
     CANADA_GAZETTE,
@@ -100,12 +106,19 @@ MEASURE_COLUMNS = {
 }
 
 
+# The download groups the tariff tables need complete: they join the measures
+# (written in code) to every one of them, so the research build makes them only
+# once every trade source has been downloaded in full.
+TRADE_SOURCES = (USITC_HTS_SOURCE, CBP_SOURCE, FEDERAL_REGISTER_SOURCE, CANADA_GAZETTE_SOURCE)
+
+
 class TariffMeasures(Transformer):
     """One row per measure in the registry."""
 
     name = "tariff_measures"
     description = "Every tariff on Canadian goods and every Canadian counter-tariff, since 2018"
     stage = MODEL
+    needs = TRADE_SOURCES
     layout = Layout(
         keys=("measure_id",), tracked=tuple(c for c in MEASURE_COLUMNS if c != "measure_id")
     )
@@ -168,6 +181,7 @@ class TariffMeasureDocuments(Transformer):
     name = "tariff_measure_documents"
     description = "The documents behind each tariff measure, with titles, dates and links"
     stage = MODEL
+    needs = TRADE_SOURCES
     inputs = ("federal_register_documents", "gazette_instruments")
     layout = Layout(
         keys=("measure_id", "kind", "document_id"),
@@ -354,6 +368,7 @@ class TariffProductSpells(Transformer):
     name = "tariff_product_spells"
     description = "Every product code each tariff measure covered, with dates, rate and act"
     stage = MODEL
+    needs = TRADE_SOURCES
     inputs = ("hts_list_codes", "gazette_schedule_items", "cbp_energy_codes")
     layout = Layout(
         keys=("measure_id", "list_id", "code", "from_date"),

@@ -12,16 +12,19 @@ import json
 import zipfile
 from datetime import date
 
-import duckdb
-from fakes import fake_batch, fake_release
+from fakes import fake_batch, fake_release, research_build
 
-from public_spend_tracker_pipeline.build import research
-from public_spend_tracker_pipeline.build.run import latest_releases, run_build
 from public_spend_tracker_pipeline.common.paths import (
-    RESEARCH_DATABASE_FILE_NAME,
     cache_file,
 )
-from public_spend_tracker_pipeline.common.settings import CBP_ENERGY_LISTS, HTS_TEXT_CACHE
+from public_spend_tracker_pipeline.common.settings import (
+    CANADA_GAZETTE_SOURCE,
+    CBP_ENERGY_LISTS,
+    CBP_SOURCE,
+    FEDERAL_REGISTER_SOURCE,
+    HTS_TEXT_CACHE,
+    USITC_HTS_SOURCE,
+)
 from public_spend_tracker_pipeline.extract import published
 from public_spend_tracker_pipeline.extract.document_batches import DOCUMENTS_FILE_NAME
 from public_spend_tracker_pipeline.release.lineage import read_lineage
@@ -283,18 +286,8 @@ def test_trade_build_makes_every_dataset(tmp_path):
         },
     )
 
-    releases = research.find_trade_releases(root)
-    batches = research.find_trade_batches(root)
-    serving = run_build(
-        research.trade_staged_transformers(releases, root),
-        research.trade_model_transformers(releases, batches),
-        [*latest_releases(releases), *latest_releases(batches)],
-        "20261129-120000",
-        data_root=root,
-        database_file_name=RESEARCH_DATABASE_FILE_NAME,
-    )
-
-    db = duckdb.connect(str(serving / RESEARCH_DATABASE_FILE_NAME), read_only=True)
+    trade_groups = (USITC_HTS_SOURCE, CBP_SOURCE, FEDERAL_REGISTER_SOURCE, CANADA_GAZETTE_SOURCE)
+    db = research_build(root, "20261129-120000", groups=trade_groups)
     dairy = db.sql(
         "SELECT release, code FROM hts_list_codes WHERE list_id = 's338_dairy' "
         "ORDER BY release, code"

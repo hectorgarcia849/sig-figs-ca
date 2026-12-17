@@ -32,6 +32,10 @@ from urllib.parse import urljoin
 import duckdb
 
 from public_spend_tracker_pipeline.common.paths import MANIFEST_FILE_NAME, MODEL
+from public_spend_tracker_pipeline.common.settings import (
+    CANADA_GAZETTE_SOURCE,
+    FEDERAL_REGISTER_SOURCE,
+)
 from public_spend_tracker_pipeline.extract.canada_gazette import english_page
 from public_spend_tracker_pipeline.extract.document_batches import DOCUMENTS_FILE_NAME, SAVED
 from public_spend_tracker_pipeline.transform.base import (
@@ -101,6 +105,7 @@ class FederalRegisterDocuments(Transformer):
     name = "federal_register_documents"
     description = "Federal Register documents (trade agencies and presidential): facts and links"
     stage = MODEL
+    reads = (FEDERAL_REGISTER_SOURCE,)
     layout = Layout(
         keys=("document_number",),
         tracked=tuple(
@@ -322,6 +327,7 @@ class GazetteInstruments(Transformer):
     name = "gazette_instruments"
     description = "Canada Gazette Part II regulations and instruments: title, act, dates, page"
     stage = MODEL
+    reads = (CANADA_GAZETTE_SOURCE,)
     layout = Layout(
         keys=("registration_number",),
         tracked=tuple(
@@ -424,6 +430,7 @@ class GazetteScheduleItems(Transformer):
     name = "gazette_schedule_items"
     description = "Tariff items listed in the schedules of Customs Tariff orders (Gazette Part II)"
     stage = MODEL
+    reads = (CANADA_GAZETTE_SOURCE,)
     layout = Layout(
         keys=("registration_number", "schedule_index", "tariff_item"),
         tracked=("schedule", "schedule_heading", "position"),

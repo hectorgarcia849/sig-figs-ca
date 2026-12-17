@@ -30,7 +30,6 @@ reminders() says when it is time to download again (see settings).
 
 from __future__ import annotations
 
-import hashlib
 import json
 import logging
 import re
@@ -62,6 +61,7 @@ from public_spend_tracker_pipeline.extract.files import (
     DownloadedFile,
     ExtractError,
     ExtractResult,
+    file_sha256,
     new_release_folder,
 )
 
@@ -82,14 +82,6 @@ class YearFile:
     year: int
     path: Path
     accessed: date
-
-
-def file_sha256(path: Path) -> str:
-    fingerprint = hashlib.sha256()
-    with open(path, "rb") as file:
-        for chunk in iter(lambda: file.read(1024 * 1024), b""):
-            fingerprint.update(chunk)
-    return fingerprint.hexdigest()
 
 
 def citation(accessed: date) -> str:

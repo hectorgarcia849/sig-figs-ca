@@ -137,6 +137,14 @@ class Transformer(ABC):
     # download's name, so the build manifest (and the lineage page) can say
     # which download each staged dataset comes from.
     source: str | None = None
+    # Model transformers name the download groups (see registry.py) they read,
+    # e.g. ("federal_register",), and the groups they only make sense with
+    # complete. The research build leaves a model out when a group it reads has
+    # nothing downloaded, or a group it needs is missing a required source. A
+    # model with no inputs reads its downloads itself: the lineage page draws
+    # dashed lines from them.
+    reads: tuple[str, ...] = ()
+    needs: tuple[str, ...] = ()
 
     @abstractmethod
     def transform(self, db: duckdb.DuckDBPyConnection) -> duckdb.DuckDBPyRelation:

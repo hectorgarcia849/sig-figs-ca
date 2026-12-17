@@ -28,6 +28,7 @@ from public_spend_tracker_pipeline.common.paths import MODEL
 from public_spend_tracker_pipeline.common.settings import (
     ALL_PRODUCTS,
     CIMT_FIRST_YEAR,
+    CIMT_SOURCE,
     IMPORTS,
     PRODUCT_GROUPS,
     CimtFlow,
@@ -78,6 +79,7 @@ class TradeMonthly(Transformer):
     """
 
     stage = MODEL
+    reads = (CIMT_SOURCE,)
 
     def __init__(self, flow: CimtFlow, year_files: Sequence[str]) -> None:
         self.flow = flow

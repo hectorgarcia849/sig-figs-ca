@@ -73,23 +73,18 @@ from public_spend_tracker_pipeline.common.paths import (
 from public_spend_tracker_pipeline.common.settings import (
     DATA_BUCKET,
     DATA_ROOT,
-    NEWS_SOURCES,
-    PUBLISHED_FILES,
-    RESEARCH_SOURCES,
-    STATCAN_TABLES,
     WEB_DATA_FOLDER,
 )
 from public_spend_tracker_pipeline.common.sync import DIRECTIONS, Direction, sync_data
-from public_spend_tracker_pipeline.extract import statcan
 from public_spend_tracker_pipeline.extract.news import NEWS_TABLE, SAVED
 from public_spend_tracker_pipeline.extract.research import run_research_extract
 from public_spend_tracker_pipeline.extract.run import run_backfill_news, run_extract
 from public_spend_tracker_pipeline.library import SEARCH_RESULTS, run_make_library, run_search
+from public_spend_tracker_pipeline.registry import BATCHES, RESEARCH, SITE, group_names, groups_of
 from public_spend_tracker_pipeline.release.approve import approve_build, approved_build
 from public_spend_tracker_pipeline.release.diff import checks_passed, diff_builds
 from public_spend_tracker_pipeline.release.export import export_site
 from public_spend_tracker_pipeline.release.lineage import write_lineage
-from public_spend_tracker_pipeline.transform.model_sources import table_number
 
 # How many builds "pst status" lists, newest first.
 BUILDS_SHOWN = 10
@@ -217,16 +212,13 @@ def search(data_root: Path, words: str, limit: int = SEARCH_RESULTS) -> int:
 
 def _download_lines(data_root: Path) -> list[str]:
     """One line per table or file: its newest release and how many releases are stored."""
-    lines = []
-    for table in STATCAN_TABLES:
-        folder = raw_table_folder(statcan.SOURCE_NAME, table.product_id, data_root)
-        lines.append(_download_line(table_number(table.product_id), table.name, folder))
-    for source_file in PUBLISHED_FILES:
-        folder = raw_table_folder(source_file.source, source_file.name, data_root)
-        lines.append(_download_line(source_file.source, source_file.name, folder))
-    for source in NEWS_SOURCES:
-        lines.append(_news_line(source.name, data_root))
-    return lines
+    return [
+        _news_line(source.name, data_root)
+        if source.kind == BATCHES
+        else _download_line(source.label, source.name, source.table_path(data_root))
+        for group in groups_of(SITE)
+        for source in group.sources
+    ]
 
 
 def _news_line(source: str, data_root: Path) -> str:
@@ -370,9 +362,9 @@ def _add_research_extract_options(subcommand: argparse.ArgumentParser) -> None:
     subcommand.add_argument(
         "--only",
         nargs="+",
-        choices=RESEARCH_SOURCES,
+        choices=group_names(RESEARCH),
         metavar="SOURCE",
-        help=f"download only these sources (default: all of {', '.join(RESEARCH_SOURCES)})",
+        help=f"download only these sources (default: all of {', '.join(group_names(RESEARCH))})",
     )
     subcommand.add_argument(
         "--accessed",

@@ -21,7 +21,7 @@ from pathlib import Path
 import duckdb
 
 from public_spend_tracker_pipeline.common.paths import MANIFEST_FILE_NAME, MODEL, STAGED
-from public_spend_tracker_pipeline.common.settings import PublishedFile
+from public_spend_tracker_pipeline.common.settings import CBP_SOURCE, PublishedFile
 from public_spend_tracker_pipeline.extract import published
 from public_spend_tracker_pipeline.transform.base import (
     CheckResult,
@@ -227,6 +227,7 @@ class CbpEnergyCodes(Transformer):
     name = "cbp_energy_codes"
     description = "Canadian energy products at the 10% IEEPA rate, per CBP list"
     stage = MODEL
+    reads = (CBP_SOURCE,)
     layout = Layout(
         keys=("list_name", "hts_code"),
         tracked=("commodity", "hts_number", "description", "first_row"),
